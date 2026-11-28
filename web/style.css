@@ -948,3 +948,100 @@ dialog { border-radius: var(--radius-lg); }
   .l-bot { padding: 24px; }
   .l-final { margin-top: 72px; padding: 56px 0; }
 }
+
+/* ===================== Live race round ===================== */
+
+/* ---- Chart paper: one grid for the page, and charts drawn on the same squares ---- */
+body { background-attachment: scroll; }          /* the paper moves with the page, like a real sheet */
+.l-hero::before { content: none; }               /* one grid only: the page grid */
+.paper-line { stroke: rgb(var(--ink-rgb) / 0.08); stroke-width: 1; shape-rendering: crispEdges; }
+.start-line { stroke: rgb(var(--ink-rgb) / 0.45); stroke-width: 1; stroke-dasharray: 4 4; shape-rendering: crispEdges; }
+.axis-label.inside { paint-order: stroke; stroke: var(--dot-ring); stroke-width: 3px; stroke-linejoin: round; }
+.chart-wrap svg { height: 264px; }
+
+/* ---- The race (landing, game, results) ---- */
+.race-plot { --dot-ring: var(--bg); }
+.card .race-plot, dialog .race-plot { --dot-ring: var(--panel); }
+.race-plot svg { display: block; width: 100%; overflow: visible; }
+.race-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; opacity: 1; }
+.race-line.bot-1 { stroke-dasharray: 6 4; }
+.race-line.bot-2 { stroke-dasharray: 2 4; }
+.race-line.bot-3 { stroke-dasharray: 10 4 2 4; }
+.race-line.is-you { stroke-width: 3; }
+.race-dot { stroke: var(--dot-ring); stroke-width: 2; }
+.race-label { font: 600 12.5px var(--font); }
+.race-label.is-you { font-weight: 700; }
+.race-rank { font: 700 11px var(--mono); }
+.label-leader { fill: none; stroke-width: 1; opacity: 0.6; }
+.event-line { stroke: rgb(var(--ink-rgb) / 0.35); stroke-width: 1; stroke-dasharray: 2 3; shape-rendering: crispEdges; }
+.event-label { font: 500 10.5px var(--mono); fill: var(--text-2); paint-order: stroke; stroke: var(--dot-ring); stroke-width: 3px; stroke-linejoin: round; }
+.results-race { margin: -4px 0 0; }
+
+/* ---- Landing hero: the race is the one focus ---- */
+.l-hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px 56px; align-items: center; padding: 56px 0 64px; }
+.l-hero-text { min-width: 0; }
+.l-title { font-size: clamp(44px, 5.4vw, 76px); max-width: none; }
+.l-lead { font-size: 18px; margin-top: 24px; }
+.l-facts { grid-column: 1 / -1; margin-top: 24px; }
+.l-facts b { font-size: 28px; }
+.live-race { min-width: 0; }
+.lr-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.lr-day { font: 600 13px var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.lr-day b { display: inline-block; min-width: 2ch; text-align: right; color: var(--text); }
+.lr-btn { height: 36px; padding: 0 16px; font-size: 14px; }
+.lr-final { margin-top: 4px; font: 600 20px/1.3 var(--display); letter-spacing: -0.01em; opacity: 0; transition: opacity 0.3s ease; }
+.lr-final.shown { opacity: 1; }
+.lr-note { margin-top: 8px; font-size: 14px; line-height: 1.55; color: var(--text-2); }
+.lr-link { padding: 0; border: 0; background: none; font: 600 14px var(--font); color: var(--text); border-bottom: 1.5px solid currentColor; cursor: pointer; }
+.lr-link:hover { color: var(--violet); }
+.live-race .table-view { margin-top: 10px; }
+
+@media (max-width: 1023px) {
+  .l-hero { grid-template-columns: minmax(0, 1fr); padding: 48px 0 56px; }
+}
+@media (max-width: 639px) {
+  .l-hero { padding: 32px 0 48px; gap: 28px; }
+  .l-lead { font-size: 17px; }
+  .lr-final { font-size: 18px; }
+  .l-facts b { font-size: 26px; }
+}
+
+/* ---- Game: one focus (net worth and Next day), quieter secondary cards ---- */
+.topbar .btn-primary { height: 44px; padding: 0 22px; font-size: 15px; }
+.topbar .btn-ghost { border-color: var(--line); color: var(--text-2); }
+.topbar .btn-ghost:hover:not(:disabled) { color: var(--text); }
+
+.stats { grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); }
+.stat { background: transparent; }
+.stat:hover { transform: none; }
+.stat:not(:first-child) { padding: 18px; }
+.stat:not(:first-child) .stat-value { font-size: 24px; }
+.stat:not(:first-child) .stat-icon { width: 32px; height: 32px; border-radius: 9px; }
+.stat:not(:first-child) .stat-top { margin-bottom: 8px; }
+.stat:first-child { background: var(--btn); color: var(--on-btn); border-color: transparent; }
+.stat:first-child .stat-label, .stat:first-child .stat-note { color: var(--invert-muted); }
+.stat:first-child .stat-value { font-size: 44px; line-height: 1.1; }
+.stat:first-child .stat-icon { color: var(--invert-accent); background: color-mix(in srgb, var(--on-btn) 10%, transparent); }
+.stat:first-child .stat-badge { color: var(--on-btn); background: color-mix(in srgb, var(--on-btn) 12%, transparent); }
+
+.chart-card h2, .trade-panel h2, .race-card h2 { font-size: 18px; }
+.card.is-quiet { background: transparent; border-color: var(--line); box-shadow: none; padding: 18px; }
+.card.is-quiet h2 { font-size: 14px; font-weight: 600; color: var(--text-2); letter-spacing: 0; }
+.card.is-quiet .note { font-size: 12px; }
+.card.is-quiet .card-head { margin-bottom: 10px; }
+.card.is-quiet .data-table th { background: var(--bg); }
+.card.is-quiet .board-rank, .card.is-quiet .asset-mark { background: var(--panel); }
+.ends-game { color: var(--down); }
+
+@media (max-width: 960px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 680px) {
+  .stat:first-child .stat-value { font-size: 36px; }
+  .stat:not(:first-child) .stat-value { font-size: 20px; }
+}
+.results-dialog h2:focus { outline: none; }   /* the title takes focus so the dialog opens at the top; it is not a control */
+@media (max-width: 639px) {
+  .l-hero-race .race-plot { margin: 0 -20px; }   /* full bleed, so the plot starts on a page line */
+}

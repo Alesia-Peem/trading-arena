@@ -329,7 +329,7 @@ const PriceChart = component("price-chart-tpl", {
     const wrap = ref(null);
     const svg = ref(null);
     const width = useWidth(wrap, 640);
-    const height = 280;
+    const height = 12 + 4 * PAPER + 28;   /* plot is 4 paper squares tall */
     const m = { top: 12, right: 12, bottom: 28, left: 64 };
     const hover = ref(null);
 
@@ -340,11 +340,12 @@ const PriceChart = component("price-chart-tpl", {
        see whether the stock did better or worse than the whole market. */
     const marketLine = computed(() =>
       store.state.indexHistory.map((v) => (history.value[0] * v) / store.state.indexStart));
-    const scale = computed(() => niceScale(
+    const scale = computed(() => paperScale(
       Math.min(...history.value, ...marketLine.value), Math.max(...history.value, ...marketLine.value), 4));
 
     const plotW = computed(() => width.value - m.left - m.right);
     const plotH = height - m.top - m.bottom;
+    const paperX = computed(() => Array.from({ length: Math.floor(plotW.value / PAPER) + 1 }, (_, i) => m.left + i * PAPER));
     const x = (day) => m.left + (day / numDays.value) * plotW.value;
     const y = (price) => m.top + ((scale.value.max - price) / (scale.value.max - scale.value.min)) * plotH;
 
@@ -380,69 +381,246 @@ const PriceChart = component("price-chart-tpl", {
     });
 
     return { wrap, svg, width, height, m, hover, stock, history, marketLine, scale, x, y, linePath, areaPath,
-             marketPath, dayTicks, marks, sinceStartBp, reversedDays, label, onMove, tipStyle };
+             marketPath, dayTicks, marks, sinceStartBp, paperX, plotW, reversedDays, label, onMove, tipStyle };
+  },
+});
+
+/* ---------- Chart paper and the race ---------- */
+
+/* One square of the page grid, in CSS pixels. Every chart draws its gridlines on this step. */
+const PAPER = 56;
+
+/*
+ * A real game, recorded from the C server. Not made up in JavaScript.
+ * Seed 1. "You" bought as many Durian Tech (DTEC) shares as possible on day 0 (49 shares,
+ * fee 14.70) and held them to day 30. The bots play as always. Values are net worth in cents.
+ *
+ * To record it again from the repository root (use a scratch folder because a finished game writes scores.txt):
+ *   make arena-server
+ *   mkdir -p /tmp/arena-replay && cp arena-server /tmp/arena-replay/ && cd /tmp/arena-replay
+ *   ./arena-server 8793 &
+ *   curl -s -X POST 'localhost:8793/api/new?seed=1&name=You' > new.json
+ *   curl -s -X POST 'localhost:8793/api/buy?stock=3&qty=49' > buy.json  # 49 = new.json state.you.maxAffordable[3]
+ *   for i in $(seq 30); do curl -s -X POST localhost:8793/api/next > day-$i.json; done
+ *   # copy state.race[i].worth from day-30.json; event days come from state.news in each day file
+ */
+const RACE_REPLAY = {
+  seed: 1,
+  numDays: 30,
+  startCash: 1000000,
+  players: [
+    { name: "You", short: "You", isYou: true, worth: [1000000, 1024794, 1070364, 1071589, 1102851, 1137543, 1028322, 1002548, 1042581, 1031801, 1024500, 761909, 776903, 795817, 785674, 787438, 775188, 763575, 809978, 847169, 917092, 875981, 866279, 841681, 794984, 757156, 816005, 761664, 730794, 755833, 786556] },
+    { name: "Careful Kim", short: "Kim", worth: [1000000, 1000000, 1000000, 1000000, 1000000, 1000000, 999122, 1007497, 1023998, 978821, 965245, 940214, 931996, 916734, 914852, 920458, 907196, 919221, 938209, 943324, 973967, 973534, 956133, 953385, 944972, 931223, 941229, 916486, 932755, 956043, 960809] },
+    { name: "Trend Tom", short: "Tom", worth: [1000000, 1000000, 999645, 999920, 1006659, 1008726, 983866, 983866, 983499, 934783, 934783, 934783, 934783, 934172, 939448, 938229, 912222, 911885, 909278, 897484, 918765, 920281, 898744, 898744, 898167, 893839, 915075, 912109, 912109, 912109, 911519] },
+    { name: "Random Rita", short: "Rita", worth: [1000000, 1000000, 1000000, 1000000, 1000000, 999897, 995715, 997195, 1006865, 992571, 1006489, 1004503, 1004670, 1004670, 1004670, 1004670, 1004507, 1002688, 1002673, 1001739, 1004391, 1004894, 1003617, 1003614, 1003527, 1002697, 1005246, 1002518, 1005972, 1006871, 1008183] },
+  ],
+  /* From state.news on those days. */
+  events: [
+    { day: 6, label: "Market crash", short: "Crash" },
+    { day: 11, label: "Durian Tech scandal", short: "Scandal" },
+  ],
+};
+
+/* A value scale that fits exactly `cells` squares of chart paper, with a round step. */
+function paperScale(low, high, cells) {
+  if (high === low) { low -= 100; high += 100; }
+  const raw = (high - low) / cells;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  for (const k of [1, 2, 2.5, 5, 10, 20]) {
+    const step = k * mag;
+    const min = Math.floor(low / step) * step;
+    if (min + step * cells >= high) {
+      const ticks = [];
+      for (let i = 0; i <= cells; i++) ticks.push(min + i * step);
+      return { min, max: min + step * cells, step, ticks };
+    }
+  }
+  return { min: low, max: high, step: raw, ticks: [low, high] };
+}
+
+/* Spread name labels at the line ends so they never overlap: at least `gap` px apart, inside lo..hi. */
+function placeLabels(items, lo, hi, gap) {
+  items.sort((a, b) => a.want - b.want);
+  items.forEach((it, k) => { it.y = Math.max(it.want, lo, k ? items[k - 1].y + gap : lo); });
+  for (let k = items.length - 1; k >= 0; k--) {
+    const limit = k === items.length - 1 ? hi : items[k + 1].y - gap;
+    if (items[k].y > limit) items[k].y = limit;
+  }
+  return items;
+}
+
+const ORD = ["1st", "2nd", "3rd", "4th"];
+const valueAt = (worth, t) => {
+  const f = Math.min(Math.floor(t), worth.length - 1);
+  return f >= worth.length - 1 ? worth[worth.length - 1] : worth[f] + (worth[f + 1] - worth[f]) * (t - f);
+};
+
+/* The race chart used on the landing page, in the game and on the results screen. */
+const RacePlot = {
+  template: "#race-plot-tpl",
+  props: {
+    players: { type: Array, required: true },   /* [{ name, short, isYou, worth[] }] in race order */
+    t: { type: Number, required: true },          /* days shown, may be fractional while animating */
+    numDays: { type: Number, default: 30 },
+    startCash: { type: Number, default: 1000000 },
+    cells: { type: Number, default: 4 },          /* plot height in paper squares */
+    snap: { type: Boolean, default: false },      /* true: put the plot on the page grid itself */
+    events: { type: Array, default: () => [] },
+    ranks: { type: Boolean, default: true },
+    label: { type: String, default: "" },
+    compact: { type: Boolean, default: false },   /* narrow margins even when wide (results dialog) */
+  },
+  setup(props) {
+    const wrap = ref(null);
+    const width = useWidth(wrap, 640);
+    const narrow = computed(() => props.compact || width.value < 480);
+    const gid = "yf" + Math.random().toString(36).slice(2, 8);
+    const off = reactive({ x: 0, y: 0 });
+
+    /* Page-grid alignment: the page grid starts at the top-left of the document and scrolls with it,
+       so only the chart's position in the document matters. Re-measured on resize and font load. */
+    function measure() {
+      if (!props.snap || !wrap.value) return;
+      const r = wrap.value.getBoundingClientRect();
+      const px = r.left + window.scrollX, py = r.top + window.scrollY;
+      off.x = ((PAPER - (px % PAPER)) % PAPER);
+      off.y = ((PAPER - (py % PAPER)) % PAPER);
+    }
+    let ro = null;
+    onMounted(() => {
+      measure();
+      window.addEventListener("resize", measure);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
+      ro = new ResizeObserver(measure);
+      if (wrap.value) ro.observe(wrap.value);
+      if (wrap.value && wrap.value.closest(".l-hero")) ro.observe(wrap.value.closest(".l-hero"));
+    });
+    onBeforeUnmount(() => { window.removeEventListener("resize", measure); if (ro) ro.disconnect(); });
+
+    const g = computed(() => {
+      const W = width.value;
+      const axisW = narrow.value ? 48 : 64, labelW = narrow.value ? 56 : 116;
+      let left = axisW, top = 16;
+      if (props.snap) {
+        left = off.x; while (left < axisW) left += PAPER;
+        top = off.y; while (top < 16) top += PAPER;
+      }
+      /* On the page (snap) the plot is whole squares wide. In a card it fills the width. */
+      const w = props.snap ? Math.max(2, Math.floor((W - left - labelW) / PAPER)) * PAPER : Math.max(2 * PAPER, W - left - labelW);
+      return { left, top, w, h: props.cells * PAPER, cols: Math.floor(w / PAPER) };
+    });
+    /* Fixed height, so measuring never changes the layout. */
+    const height = computed(() => (props.snap ? 16 + PAPER : 16) + props.cells * PAPER + 32);
+
+    const scale = computed(() => {
+      const all = props.players.flatMap((p) => p.worth).concat([props.startCash]);
+      return paperScale(Math.min(...all), Math.max(...all), props.cells);
+    });
+    const x = (day) => g.value.left + (day / props.numDays) * g.value.w;
+    const y = (v) => g.value.top + ((scale.value.max - v) / (scale.value.max - scale.value.min)) * g.value.h;
+
+    /* Axis numbers: whole units ("12,000") when the step is a whole number of units, else money ("9,999.50"). */
+    const axisText = (v) => (scale.value.step % 100 === 0 ? COUNT.format(v / 100) : money(v));
+    const hLines = computed(() => scale.value.ticks.map((v) => ({ v, y: y(v), text: axisText(v) })));
+    const vLines = computed(() => Array.from({ length: g.value.cols + 1 }, (_, i) => g.value.left + i * PAPER));
+    const dayTicks = computed(() => (narrow.value ? [0, 10, 20, 30] : [0, 5, 10, 15, 20, 25, 30]));
+
+    const tt = computed(() => Math.max(0, Math.min(props.t, props.players[0].worth.length - 1)));
+    const pathFor = (worth) => {
+      const f = Math.floor(tt.value), pts = [];
+      for (let d = 0; d <= f; d++) pts.push([x(d), y(worth[d])]);
+      if (tt.value > f) pts.push([x(tt.value), y(valueAt(worth, tt.value))]);
+      return pts.length > 1 ? pathFrom(pts) : "";
+    };
+    const now = computed(() => props.players.map((p, i) => ({ i, v: valueAt(p.worth, tt.value) })));
+    const rankOf = computed(() => {
+      const order = now.value.slice().sort((a, b) => b.v - a.v || a.i - b.i);
+      const r = []; order.forEach((o, k) => { r[o.i] = k; }); return r;
+    });
+    /* Bots first, you last, so your line is on top. */
+    const lines = computed(() => props.players.map((p, i) => ({ p, i }))
+      .sort((a, b) => Number(!!a.p.isYou) - Number(!!b.p.isYou))
+      .map(({ p, i }) => ({ key: i, isYou: !!p.isYou, color: PLAYER_COLORS[i], dash: i, d: pathFor(p.worth),
+                            ex: x(tt.value), ey: y(now.value[i].v) })));
+    const youArea = computed(() => {
+      const k = props.players.findIndex((p) => p.isYou);
+      if (k < 0 || tt.value < 0.05) return "";
+      const d = pathFor(props.players[k].worth), bottom = g.value.top + g.value.h;
+      return d ? d + ` L${x(tt.value).toFixed(1)} ${bottom} L${x(0).toFixed(1)} ${bottom} Z` : "";
+    });
+    const labels = computed(() => placeLabels(props.players.map((p, i) => ({
+      key: i, isYou: !!p.isYou, color: PLAYER_COLORS[i], want: y(now.value[i].v), rank: rankOf.value[i] + 1,
+      text: narrow.value ? (p.short || p.name.split(" ").pop()).slice(0, 8) : p.name.slice(0, 14),
+    })), g.value.top + 4, g.value.top + g.value.h - 2, 18));
+    const shownEvents = computed(() => props.events.filter((e) => e.day <= tt.value)
+      .map((e, k) => ({ ...e, x: x(e.day), y: g.value.top + 14 + (k % 2) * 16, text: narrow.value ? e.short : e.label })));
+
+    return { wrap, gid, width, height, narrow, g, scale, x, y, hLines, vLines, dayTicks, lines, youArea, labels, shownEvents, money };
+  },
+};
+
+/* The landing page hero: the recorded race in fast forward. */
+const LiveRace = component("live-race-tpl", {
+  emits: ["play-seed"],
+  setup() {
+    const R = RACE_REPLAY;
+    const MS_PER_DAY = 300, START_DELAY = 600;
+    const still = reducedMotion();
+    const t = ref(still ? R.numDays : 0);
+    const phase = ref(still ? "done" : "idle");   /* idle, playing, paused, done */
+    const root = ref(null);
+    let raf = 0, last = 0, io = null, timer = 0, autoPaused = false;
+
+    function frame(now) {
+      t.value = Math.min(R.numDays, t.value + (now - last) / MS_PER_DAY);
+      last = now;
+      if (t.value >= R.numDays) { phase.value = "done"; return; }
+      raf = requestAnimationFrame(frame);
+    }
+    function run() { phase.value = "playing"; last = performance.now(); raf = requestAnimationFrame(frame); }
+    function pause() { cancelAnimationFrame(raf); phase.value = "paused"; }
+    function toggle() {
+      if (phase.value === "playing") pause();
+      else if (phase.value === "paused") run();
+      else { t.value = 0; run(); }
+    }
+    function onVisibility() {
+      if (document.hidden && phase.value === "playing") { pause(); autoPaused = true; }
+      else if (!document.hidden && autoPaused) { autoPaused = false; run(); }
+    }
+    onMounted(() => {
+      if (still) return;
+      document.addEventListener("visibilitychange", onVisibility);
+      io = new IntersectionObserver((entries) => {
+        if (entries[0].isIntersecting && phase.value === "idle") { timer = setTimeout(run, START_DELAY); io.disconnect(); }
+      }, { threshold: 0.4 });
+      if (root.value) io.observe(root.value);
+    });
+    onBeforeUnmount(() => {
+      cancelAnimationFrame(raf); clearTimeout(timer); if (io) io.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+    });
+
+    const day = computed(() => Math.floor(t.value));
+    const buttonText = computed(() => ({ playing: "Pause", paused: "Resume", done: "Watch again", idle: "Pause" })[phase.value]);
+    const final = R.players.map((p, i) => ({ i, name: p.name, v: p.worth[R.numDays] }))
+      .sort((a, b) => b.v - a.v || a.i - b.i);
+    const youRank = final.findIndex((f) => f.i === 0);
+    const finalText = (final[0].i === 0 ? `Day ${R.numDays}. You win.` : `Day ${R.numDays}. ${final[0].name} wins. You finish ${ORD[youRank]}.`);
+    const summary = "Replay of a real game on seed 1. You bought 49 shares of Durian Tech on day 0 and held them. " +
+      "You led on 9 of the first 10 days, then fell to last after a Durian Tech scandal on day 11. Final net worth, " +
+      final.map((f) => `${f.name} ${money(f.v)}`).join(", ") + ".";
+    const rows = Array.from({ length: R.numDays + 1 }, (_, d) => ({ d, v: R.players.map((p) => p.worth[d]) }));
+    return { R, t, phase, root, day, still, toggle, buttonText, finalText, summary, rows };
   },
 });
 
 const RaceChart = component("race-chart-tpl", {
   setup() {
-    const wrap = ref(null);
-    const width = useWidth(wrap, 640);
-    const height = 240;
-    /* Phones: thinner margins for the name labels, and day labels every 10 days. */
-    const narrow = computed(() => width.value < 480);
-    const m = computed(() => (narrow.value
-      ? { top: 12, right: 84, bottom: 28, left: 64 }
-      : { top: 12, right: 112, bottom: 28, left: 72 }));
-
-    const race = computed(() => store.state.race);
-    const scale = computed(() => {
-      const all = race.value.flatMap((r) => r.worth);
-      return niceScale(Math.min(...all), Math.max(...all), 4);
-    });
-    const plotW = computed(() => width.value - m.value.left - m.value.right);
-    const plotH = computed(() => height - m.value.top - m.value.bottom);
-    const x = (day) => m.value.left + (day / store.state.numDays) * plotW.value;
-    const y = (v) => m.value.top + ((scale.value.max - v) / (scale.value.max - scale.value.min)) * plotH.value;
-    const dayTicks = computed(() => (narrow.value ? [0, 10, 20, 30] : [0, 5, 10, 15, 20, 25, 30]));
-
-    /* Bots first, you last, so your line is drawn on top. */
-    const lines = computed(() => race.value
-      .map((r, i) => ({ r, i }))
-      .sort((a, b) => Number(a.r.isYou) - Number(b.r.isYou))
-      .map(({ r, i }) => ({
-        key: i,
-        cls: r.isYou ? "is-you" : "bot-" + i,
-        color: PLAYER_COLORS[i % PLAYER_COLORS.length],
-        d: smoothPath(r.worth.map((v, day) => [x(day), y(v)])),
-      })));
-
-    /* A soft shaded area under your own line. */
-    const youArea = computed(() => {
-      const mine = race.value.find((r) => r.isYou);
-      if (!mine || mine.worth.length < 2) return "";
-      const pts = mine.worth.map((v, day) => [x(day), y(v)]);
-      const bottom = m.value.top + plotH.value;
-      return smoothPath(pts) + ` L${pts[pts.length - 1][0].toFixed(1)} ${bottom} L${pts[0][0].toFixed(1)} ${bottom} Z`;
-    });
-
-    /* Name each line at its end, nudged apart so labels never overlap. */
-    const labels = computed(() => {
-      const maxChars = narrow.value ? 9 : 12;
-      const list = race.value.map((r, i) => {
-        const last = r.worth.length - 1;
-        return {
-          key: i, isYou: r.isYou, x: x(last), y: y(r.worth[last]), color: PLAYER_COLORS[i % PLAYER_COLORS.length],
-          text: r.name.length > maxChars ? r.name.slice(0, maxChars - 1) + "..." : r.name,
-        };
-      }).sort((a, b) => a.y - b.y);
-      for (let i = 1; i < list.length; i++) list[i].y = Math.max(list[i].y, list[i - 1].y + 15);
-      return list;
-    });
+    const players = computed(() => store.state.race.map((r) => ({ name: r.name, short: r.isYou ? r.name : r.name.split(" ").pop(), isYou: r.isYou, worth: r.worth })));
     const label = computed(() =>
       `Net worth of all players from day 0 to day ${store.state.day}. Leading: ${store.state.leaderboard[0].name}.`);
-
-    return { wrap, width, height, m, scale, x, y, dayTicks, lines, labels, label, youArea };
+    return { players, label };
   },
 });
 
@@ -568,8 +746,10 @@ const StartDialog = component("start-dialog-tpl", {
         ? "" : "Use a whole number, or leave it empty for a random game.";
     });
 
-    const open = () => { if (!dlg.value.open) dlg.value.showModal(); };
+    const open = (opts = {}) => { if (opts.seed) seed.value = String(opts.seed); if (!dlg.value.open) dlg.value.showModal(); };
     const close = () => dlg.value.close();
+    /* Starting over throws away a game in progress, so say so. */
+    const endsGame = computed(() => resumable.value && !store.state.gameOver);
     /* Esc closes it only when there is a game to go back to. */
     const onCancel = (event) => { if (!resumable.value) event.preventDefault(); };
 
@@ -590,7 +770,7 @@ const StartDialog = component("start-dialog-tpl", {
     }
     const backHome = () => { close(); goHomeHook(); };
     expose({ open });
-    return { dlg, name, seed, resumable, seedError, open, close, onCancel, start, backHome };
+    return { dlg, name, seed, resumable, endsGame, seedError, open, close, onCancel, start, backHome };
   },
 });
 
@@ -627,6 +807,7 @@ const ResultsDialog = component("results-dialog-tpl", {
         " You paid " + money(s.you.feesPaid) + " in fees.";
     });
 
+    const racePlayers = computed(() => store.state.race.map((r) => ({ name: r.name, short: r.isYou ? r.name : r.name.split(" ").pop(), isYou: r.isYou, worth: r.worth })));
     const open = () => { if (!dlg.value.open) dlg.value.showModal(); };
     const close = () => dlg.value.close();
     async function replay() {
@@ -639,7 +820,7 @@ const ResultsDialog = component("results-dialog-tpl", {
     }
     const newGame = () => { close(); emit("new-game"); };
     expose({ open });
-    return { dlg, title, savedNote, lessonRows, verdict, open, close, replay, newGame };
+    return { dlg, title, savedNote, lessonRows, verdict, racePlayers, open, close, replay, newGame };
   },
 });
 
@@ -737,6 +918,8 @@ const App = component("app-tpl", {
     };
     const playNew = () => enterGame(openStart);
     const playResults = () => enterGame(openResults);
+    /* "Play seed 1 yourself": only opens the start dialog with the seed filled in. Nothing changes until Start trading. */
+    const playSeed = () => enterGame(() => start.value.open({ seed: RACE_REPLAY.seed }));
     function goHome() {
       navOpen.value = false;
       setView("landing");
@@ -790,7 +973,7 @@ const App = component("app-tpl", {
 
     return { start, results, dayText, meterWidth, indexBp, ringPct, initials, greeting, tickerLoop,
              navOpen, activeSection, theme, toggleTheme, navGame, navPortfolio, openStart, openResults, nextDay, reload,
-             landingMode, playLabel, playMain, playNew, playResults, goHome };
+             landingMode, playLabel, playMain, playNew, playResults, playSeed, goHome };
   },
 });
 
@@ -805,6 +988,8 @@ app.component("standings", Standings);
 app.component("stock-list", StockList);
 app.component("price-chart", PriceChart);
 app.component("race-chart", RaceChart);
+app.component("race-plot", RacePlot);
+app.component("live-race", LiveRace);
 app.component("trade-panel", TradePanel);
 app.component("account-panel", AccountPanel);
 app.component("trades-list", TradesList);

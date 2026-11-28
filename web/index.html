@@ -45,13 +45,15 @@
 
         <main id="main">
           <section class="l-hero" aria-labelledby="landing-title">
+            <div class="l-hero-text">
             <p class="l-kicker">A CPE101 project in C</p>
             <h1 class="l-title" id="landing-title" tabindex="-1">
-              <span class="line"><span>Thirty days.</span></span>
-              <span class="line"><span>Three bots.</span></span>
-              <span class="line"><span class="accent">One market.</span></span>
+              <span class="line"><span>Can you</span></span>
+              <span class="line"><span>beat three</span></span>
+              <span class="line"><span>bots in</span></span>
+              <span class="line"><span class="accent">30 days?</span></span>
             </h1>
-            <p class="l-lead">You start with 10,000.00 in made-up money. Trade five made-up stocks for 30 days against three computer traders. Then see if you beat them and the market.</p>
+            <p class="l-lead">You start with 10,000.00 in made-up money. So do three computer traders. Watch how one real game went, then try to do better.</p>
             <div class="l-cta">
               <button class="btn btn-primary btn-pill btn-pill-lg" type="button" @click="playMain">{{ playLabel }}</button>
               <button v-if="landingMode === 'continue'" class="btn btn-ghost btn-pill-lg" type="button" @click="playNew">New game</button>
@@ -59,6 +61,8 @@
               <a class="l-link" href="#how">How it works</a>
             </div>
             <p class="l-note" role="status" v-if="store.offline">The game server is not running. Start <code>./arena-server</code> in the trading-arena folder.<button class="btn btn-ghost" type="button" @click="reload">Try again</button></p>
+            </div>
+            <live-race class="l-hero-race" @play-seed="playSeed"></live-race>
             <div class="l-facts">
               <div><b>10,000.00</b><span>Starting cash</span></div>
               <div><b>30</b><span>Trading days</span></div>
@@ -394,8 +398,9 @@
                 <stop offset="100%" style="stop-color: var(--violet)" stop-opacity="0"></stop>
               </linearGradient>
             </defs>
+            <line v-for="px in paperX" :key="'px' + px" class="paper-line" :x1="px" :x2="px" :y1="m.top" :y2="height - m.bottom"></line>
             <g v-for="t in scale.ticks" :key="'t' + t">
-              <line class="gridline" :x1="m.left" :x2="width - m.right" :y1="y(t)" :y2="y(t)"></line>
+              <line class="paper-line" :x1="m.left" :x2="width - m.right" :y1="y(t)" :y2="y(t)"></line>
               <text class="axis-label" :x="m.left - 10" :y="y(t) + 4" text-anchor="end">{{ money(t) }}</text>
             </g>
             <text v-for="d in dayTicks" :key="'d' + d" class="axis-label" :x="x(d)" :y="height - 6" text-anchor="middle">{{ d === 0 ? "Day 0" : d }}</text>
@@ -445,36 +450,69 @@
   <script type="text/x-template" id="race-chart-tpl">
     <section class="card race-card" aria-labelledby="race-title">
       <div class="card-head">
-        <div><h2 id="race-title">The race</h2><p class="note">Everyone's net worth, day by day</p></div>
+        <div><h2 id="race-title">The race</h2><p class="note">Everyone's net worth, day by day. The dashed line is where you all started.</p></div>
       </div>
-      <div class="legend" v-if="s">
-        <span v-for="r in s.race" :key="r.name"><i class="key" :class="r.isYou ? 'key-you' : 'key-bot'" :style="{ '--c': colorOf(r.name) }"></i>{{ r.isYou ? r.name + " (you)" : r.name }}</span>
-      </div>
-      <div class="race-wrap" ref="wrap">
-        <svg v-if="s" :viewBox="'0 0 ' + width + ' ' + height" role="img" :aria-label="label">
-          <defs>
-            <linearGradient id="you-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" style="stop-color: var(--violet)" stop-opacity="0.25"></stop>
-              <stop offset="100%" style="stop-color: var(--violet)" stop-opacity="0"></stop>
-            </linearGradient>
-          </defs>
-          <g v-for="t in scale.ticks" :key="'t' + t">
-            <line class="gridline" :x1="m.left" :x2="width - m.right" :y1="y(t)" :y2="y(t)"></line>
-            <text class="axis-label" :x="m.left - 10" :y="y(t) + 4" text-anchor="end">{{ money(t) }}</text>
-          </g>
-          <text v-for="d in dayTicks" :key="'d' + d" class="axis-label" :x="x(d)" :y="height - 6" text-anchor="middle">{{ d === 0 ? "Day 0" : d }}</text>
-          <path v-if="youArea" class="you-area" :d="youArea" fill="url(#you-fill)"></path>
-          <path v-for="line in lines" :key="line.key" :class="['race-line', line.cls]" :style="{ stroke: line.color }" :d="line.d"></path>
-          <text v-for="l in labels" :key="'l' + l.key" :class="['race-label', { 'is-you': l.isYou }]" :style="{ fill: l.color }" :x="l.x + 8" :y="l.y + 4">{{ l.text }}</text>
-        </svg>
-        <div class="skeleton skeleton-chart" v-else></div>
-      </div>
+      <race-plot v-if="s" :players="players" :t="s.day" :num-days="s.numDays" :start-cash="s.startCash" :cells="4" :label="label"></race-plot>
+      <div class="skeleton skeleton-chart" v-else></div>
     </section>
+  </script>
+
+  <!-- The race chart, shared by the landing page, the game and the results screen. -->
+  <script type="text/x-template" id="race-plot-tpl">
+    <div class="race-plot" ref="wrap">
+      <svg :viewBox="'0 0 ' + width + ' ' + height" :height="height" role="img" :aria-label="label">
+        <defs>
+          <linearGradient :id="gid" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" style="stop-color: var(--violet)" stop-opacity="0.16"></stop>
+            <stop offset="100%" style="stop-color: var(--violet)" stop-opacity="0"></stop>
+          </linearGradient>
+        </defs>
+        <line v-for="vx in vLines" :key="'v' + vx" class="paper-line" :x1="vx" :x2="vx" :y1="g.top" :y2="g.top + g.h"></line>
+        <line v-for="h in hLines" :key="'h' + h.v" class="paper-line" :x1="g.left" :x2="g.left + g.w" :y1="h.y" :y2="h.y"></line>
+        <text v-for="d in dayTicks" :key="'d' + d" class="axis-label" :x="x(d)" :y="g.top + g.h + 20" text-anchor="middle">{{ d === 0 ? "Day 0" : d }}</text>
+        <line class="start-line" :x1="g.left" :x2="g.left + g.w" :y1="y(startCash)" :y2="y(startCash)"></line>
+        <g v-for="e in shownEvents" :key="'e' + e.day">
+          <line class="event-line" :x1="e.x" :x2="e.x" :y1="g.top" :y2="g.top + g.h"></line>
+          <text class="event-label" :x="e.x + 5" :y="e.y">{{ e.text }}</text>
+        </g>
+        <path v-if="youArea" class="you-area" :d="youArea" :fill="'url(#' + gid + ')'"></path>
+        <path v-for="l in lines" :key="'l' + l.key" :class="['race-line', l.isYou ? 'is-you' : 'bot-' + l.dash]" :style="{ stroke: l.color }" :d="l.d"></path>
+        <circle v-for="l in lines" :key="'c' + l.key" class="race-dot" :class="{ 'is-you': l.isYou }" :cx="l.ex" :cy="l.ey" :r="l.isYou ? 5 : 3.5" :style="{ fill: l.color }"></circle>
+        <text v-for="h in hLines" :key="'a' + h.v" class="axis-label" :x="g.left - 8" :y="h.y + 3.5" text-anchor="end">{{ h.text }}</text>
+        <g v-for="lb in labels" :key="'n' + lb.key">
+          <path v-if="Math.abs(lb.y - lb.want) > 3" class="label-leader" :style="{ stroke: lb.color }"
+                :d="'M' + (lines[0].ex + 6) + ' ' + lb.want + ' L' + (lines[0].ex + 11) + ' ' + lb.y"></path>
+          <text :class="['race-label', { 'is-you': lb.isYou }]" :x="lines[0].ex + 14" :y="lb.y + 4" :style="{ fill: lb.color }"><tspan v-if="ranks" class="race-rank">{{ lb.rank }}</tspan><tspan :dx="ranks ? 6 : 0">{{ lb.text }}</tspan></text>
+        </g>
+      </svg>
+    </div>
+  </script>
+
+  <!-- Landing hero: the recorded race in fast forward. -->
+  <script type="text/x-template" id="live-race-tpl">
+    <div class="live-race" ref="root">
+      <div class="lr-bar">
+        <p class="lr-day" aria-hidden="true">Day <b>{{ day }}</b> of {{ R.numDays }}</p>
+        <button v-if="!still" class="btn btn-ghost lr-btn" type="button" @click="toggle">{{ buttonText }}</button>
+      </div>
+      <race-plot :players="R.players" :t="t" :num-days="R.numDays" :start-cash="R.startCash" :cells="5" snap :events="R.events" :label="summary"></race-plot>
+      <p class="lr-final" :class="{ shown: phase === 'done' }" :aria-hidden="phase === 'done' ? 'false' : 'true'">{{ finalText }}</p>
+      <p class="lr-note">A real game on seed 1, replayed. In it, You bought 49 shares of Durian Tech on day 0 and held them. The dashed line is the 10,000.00 everyone starts with. <button class="lr-link" type="button" @click="$emit('play-seed')">Play seed 1 yourself</button></p>
+      <details class="table-view">
+        <summary>Show the race as a table</summary>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Day</th><th v-for="p in R.players" :key="p.name">{{ p.name }}</th></tr></thead>
+            <tbody><tr v-for="r in rows" :key="r.d"><td>Day {{ r.d }}</td><td v-for="(v, i) in r.v" :key="i">{{ money(v) }}</td></tr></tbody>
+          </table>
+        </div>
+      </details>
+    </div>
   </script>
 
   <!-- ===================== Allocation (donut) ===================== -->
   <script type="text/x-template" id="allocation-tpl">
-    <section class="card" aria-labelledby="alloc-title" v-if="s">
+    <section class="card is-quiet" aria-labelledby="alloc-title" v-if="s">
       <div class="card-head">
         <div><h2 id="alloc-title">Where your money is</h2><p class="note">Cash and each stock, by value</p></div>
       </div>
@@ -552,7 +590,7 @@
 
   <!-- ===================== Holdings ===================== -->
   <script type="text/x-template" id="account-panel-tpl">
-    <section class="card" aria-labelledby="account-title" v-if="s">
+    <section class="card is-quiet" aria-labelledby="account-title" v-if="s">
       <div class="card-head">
         <div><h2 id="account-title">Holdings</h2><p class="note">Profit or loss uses the average price you paid</p></div>
       </div>
@@ -571,7 +609,7 @@
 
   <!-- ===================== Your trades ===================== -->
   <script type="text/x-template" id="trades-list-tpl">
-    <section class="card trades-panel" aria-labelledby="trades-title" v-if="s">
+    <section class="card is-quiet trades-panel" aria-labelledby="trades-title" v-if="s">
       <div class="card-head">
         <div><h2 id="trades-title">Your trades</h2><p class="note">Newest first. They also show on the chart.</p></div>
         <span class="count-pill">{{ s.trades.length }}</span>
@@ -597,7 +635,7 @@
 
   <!-- ===================== Bots ===================== -->
   <script type="text/x-template" id="bots-list-tpl">
-    <section class="card bots-panel" aria-labelledby="bots-title" v-if="s">
+    <section class="card is-quiet bots-panel" aria-labelledby="bots-title" v-if="s">
       <div class="card-head">
         <div><h2 id="bots-title">Rival bots</h2><p class="note">{{ s.day === 0 ? "They start trading on day 1" : "What they did on day " + s.day }}</p></div>
       </div>
@@ -616,7 +654,7 @@
 
   <!-- ===================== All-time top 10 ===================== -->
   <script type="text/x-template" id="all-time-tpl">
-    <section class="card alltime-panel" aria-labelledby="alltime-title" v-if="s">
+    <section class="card is-quiet alltime-panel" aria-labelledby="alltime-title" v-if="s">
       <div class="card-head">
         <div><h2 id="alltime-title">All-time top 10</h2><p class="note">Finished games, saved in scores.txt by the C server</p></div>
       </div>
@@ -638,6 +676,7 @@
       <form class="dialog-body" novalidate @submit.prevent="start">
         <span class="brand-mark big" aria-hidden="true">TA</span>
         <h2>{{ resumable ? "Start a new game" : "Welcome to Trading Arena" }}</h2>
+        <p class="field-note ends-game" v-if="endsGame">Starting a new game ends your current game on day {{ s.day }}.</p>
         <p class="lead">You have 10,000.00 and 30 days. Beat three computer traders and the market.</p>
         <ol class="how-to">
           <li><b>Pick a stock</b><span>Buy or sell it. Every trade costs a 0.15% fee.</span></li>
@@ -669,9 +708,11 @@
     <dialog ref="dlg" class="results-dialog">
       <div class="dialog-body" v-if="s && s.gameOver">
         <p class="kicker">Game over after day {{ s.numDays }}</p>
-        <h2>{{ title }}</h2>
+        <h2 tabindex="-1" autofocus>{{ title }}</h2>
         <p class="note">{{ s.you.netWorth < s.startCash ? "You lost money. Real markets carry the same risk." : "Was it skill or luck? Try another seed." }}</p>
         <p class="saved-note" v-if="savedNote">{{ savedNote }}</p>
+        <race-plot class="results-race" :players="racePlayers" :t="s.numDays" :num-days="s.numDays" :start-cash="s.startCash" :cells="3" compact
+                   :label="'The race over all ' + s.numDays + ' days. ' + s.leaderboard[0].name + ' finished first.'"></race-plot>
         <ol class="board final-board">
           <li v-for="(p, rank) in s.leaderboard" :key="rank" :class="{ you: p.isYou }">
             <span class="board-rank">{{ rank + 1 }}</span>
