@@ -128,7 +128,7 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin-top: 20px; 
 .meter {
   height: 8px;
   background: var(--accent-soft);
-  border-radius: 2px;
+  border-radius: var(--radius);
   overflow: hidden;
   -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 calc(100% / var(--days) - 2px), transparent 0 calc(100% / var(--days)));
           mask-image: repeating-linear-gradient(90deg, #000 0 calc(100% / var(--days) - 2px), transparent 0 calc(100% / var(--days)));
@@ -179,7 +179,7 @@ h3 { font-size: 13px; font-weight: 600; color: var(--text-2); margin-top: 20px; 
 kbd {
   font: 11px/1 var(--mono);
   padding: 3px 5px;
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: rgb(255 255 255 / 0.18);
 }
 
@@ -312,7 +312,7 @@ code { font-family: var(--mono); font-size: 13px; }
   min-width: 24px;
   height: 24px;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--surface-2);
   color: var(--text-2);
   font: 600 13px var(--mono);
@@ -438,7 +438,7 @@ code { font-family: var(--mono); font-size: 13px; }
   font: 600 14px var(--font);
   height: 34px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--text-2);
   cursor: pointer;
@@ -457,7 +457,7 @@ code { font-family: var(--mono); font-size: 13px; }
   font: 600 12px var(--font);
   height: 28px;
   padding: 0 10px;
-  border-radius: 6px;
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text-2);
