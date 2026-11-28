@@ -28,81 +28,205 @@
 
   <!-- ===================== The whole page ===================== -->
   <script type="text/x-template" id="app-tpl">
-    <div class="landing" v-if="store.view === 'landing'">
-      <div class="l-wrap">
-        <header class="l-header">
-          <a class="l-brand" href="#landing-title" aria-label="Trading Arena, home"><span class="brand-mark" aria-hidden="true">TA</span>Trading Arena</a>
-          <div class="l-actions">
+    <div class="landing lx" v-if="store.view === 'landing'">
+      <div class="lx-page">
+        <!-- 1. Nav -->
+        <header class="lx-nav">
+          <a class="lx-logo" href="#landing-title" aria-label="Trading Arena, home"><span class="lx-logo-dot" aria-hidden="true"></span>Trading Arena</a>
+          <nav class="lx-links" aria-label="Page sections">
+            <a href="#how">How it works</a>
+            <a href="#rivals">The bots</a>
+            <a href="#in-c">How C is used</a>
+          </nav>
+          <div class="lx-nav-actions">
             <button class="icon-btn theme-btn" type="button" @click="toggleTheme"
                     :aria-label="theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
                     :title="theme === 'dark' ? 'Light theme' : 'Dark theme'">
               <svg v-if="theme === 'dark'" class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
               <svg v-else class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg>
             </button>
-            <button class="btn btn-primary btn-pill" type="button" @click="playMain">{{ playLabel }}</button>
+            <button class="btn btn-primary lx-pill-sm" type="button" @click="playMain">{{ playLabel }}</button>
           </div>
         </header>
 
         <main id="main">
-          <section class="l-hero" aria-labelledby="landing-title">
-            <div class="l-hero-text">
-            <p class="l-kicker">A CPE101 project in C</p>
-            <h1 class="l-title" id="landing-title" tabindex="-1">
-              <span class="line"><span>Can you</span></span>
-              <span class="line"><span>beat three</span></span>
-              <span class="line"><span>bots in</span></span>
-              <span class="line"><span class="accent">30 days?</span></span>
-            </h1>
-            <p class="l-lead">You start with 10,000.00 in made-up money. So do three computer traders. Watch how one real game went, then try to do better.</p>
-            <div class="l-cta">
-              <button class="btn btn-primary btn-pill btn-pill-lg" type="button" @click="playMain">{{ playLabel }}</button>
-              <button v-if="landingMode === 'continue'" class="btn btn-ghost btn-pill-lg" type="button" @click="playNew">New game</button>
-              <button v-if="landingMode === 'finished'" class="btn btn-ghost btn-pill-lg" type="button" @click="playResults">See results</button>
-              <a class="l-link" href="#how">How it works</a>
+          <!-- 2. Hero -->
+          <section class="lx-hero" aria-labelledby="landing-title">
+            <div class="lx-hero-text" :class="{ 'has-two': landingMode === 'continue' || landingMode === 'finished' }">
+              <h1 class="lx-h1" id="landing-title" tabindex="-1">
+                <span class="line"><span>Trade for</span></span>
+                <span class="line"><span>30 days.<svg class="lx-sparkle" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C12 7 17 12 24 12C17 12 12 17 12 24C12 17 7 12 0 12C7 12 12 7 12 0Z"></path></svg></span></span>
+                <span class="line"><span>Beat three</span></span>
+                <span class="line"><span>bots.</span></span>
+              </h1>
+              <p class="lx-lead">Five made-up stocks and 10,000.00 in made-up cash. No real money, ever.</p>
+              <div class="lx-cta">
+                <button class="btn btn-primary lx-pill" type="button" @click="playMain">{{ playLabel }}</button>
+                <button v-if="landingMode === 'continue'" class="btn lx-pill lx-pill-outline" type="button" @click="playNew">New game</button>
+                <button v-if="landingMode === 'finished'" class="btn lx-pill lx-pill-outline" type="button" @click="playResults">See results</button>
+              </div>
+              <p class="l-note" role="status" v-if="store.offline">The game server is not running. Start <code>./arena-server</code> in the trading-arena folder.<button class="btn btn-ghost" type="button" @click="reload">Try again</button></p>
+              <a class="lx-more" href="#how">Find out more <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v11M3 8l5 5 5-5"></path></svg></a>
+              <svg class="lx-doodle-arrow" viewBox="0 0 260 230" aria-hidden="true"><path d="M206 8C258 58 252 150 204 188C188 201 170 196 176 183C183 168 206 178 197 196C181 216 120 216 34 198"></path><path d="M50 184L32 198L52 210"></path></svg>
             </div>
-            <p class="l-note" role="status" v-if="store.offline">The game server is not running. Start <code>./arena-server</code> in the trading-arena folder.<button class="btn btn-ghost" type="button" @click="reload">Try again</button></p>
-            </div>
-            <live-race class="l-hero-race" @play-seed="playSeed"></live-race>
-            <div class="l-facts">
-              <div><b>10,000.00</b><span>Starting cash</span></div>
-              <div><b>30</b><span>Trading days</span></div>
-              <div><b>3</b><span>Computer traders</span></div>
-              <div><b>0.15%</b><span>Fee per trade</span></div>
+
+            <div class="lx-hero-art">
+              <div class="lx-screen lx-dark lx-race-card" id="race-demo">
+                <live-race @play-seed="playSeed"></live-race>
+              </div>
+              <div class="lx-screen lx-ticket" aria-label="The trade You made in the replay">
+                <p class="lx-ticket-kicker">Day 0 trade</p>
+                <p class="lx-ticket-title">Bought 49 DTEC</p>
+                <p class="lx-ticket-row"><span>49 × 200.00</span><b>9,800.00</b></p>
+                <p class="lx-ticket-row"><span>Fee 0.15%</span><b>+14.70</b></p>
+                <p class="lx-ticket-row lx-ticket-sum"><span>You pay</span><b>9,814.70</b></p>
+              </div>
             </div>
           </section>
 
-          <section class="l-section" id="how" aria-labelledby="how-title">
-            <div class="l-head">
-              <div><p class="l-kicker">How it works</p><h2 class="l-h2" id="how-title">Four steps to <span class="accent">day&nbsp;30.</span></h2></div>
-              <p class="l-side">One click on Next day moves the market one day. The game ends after day 30.</p>
-            </div>
-            <ol class="l-steps">
-              <li class="l-step"><span class="l-step-num" aria-hidden="true">01</span><p class="l-kicker">Step 01</p><h3>Pick a stock</h3><p>Five made-up companies, from calm rice farming to wild crypto. Each one moves in its own way.</p></li>
-              <li class="l-step"><span class="l-step-num" aria-hidden="true">02</span><p class="l-kicker">Step 02</p><h3>Buy or sell</h3><p>Choose how many shares. Every trade costs a 0.15% fee, so trading often adds up.</p></li>
-              <li class="l-step"><span class="l-step-num" aria-hidden="true">03</span><p class="l-kicker">Step 03</p><h3>Press Next day</h3><p>Prices move with the whole market, company news and luck. Some days the market crashes or rallies.</p></li>
-              <li class="l-step"><span class="l-step-num" aria-hidden="true">04</span><p class="l-kicker">Step 04</p><h3>See how you did</h3><p>After day 30, compare your money with the three bots, the market and simply keeping your cash.</p></li>
+          <!-- 3. How it works -->
+          <section class="lx-section" id="how" aria-labelledby="how-title">
+            <h2 class="lx-h2" id="how-title">Get the most out<br>of every game</h2>
+            <ol class="lx-steps">
+              <li><b>1</b>Pick a stock</li>
+              <li><b>2</b>Buy or sell, 0.15% fee</li>
+              <li><b>3</b>Press Next day</li>
+              <li><b>4</b>Compare after day 30</li>
             </ol>
+            <div class="lx-duo">
+              <article class="lx-soft">
+                <h3>The live race</h3>
+                <p>You against Careful Kim, Trend Tom and Random Rita. Everyone's net worth is drawn day by day, so you always know who leads.</p>
+                <a class="lx-arrow-link" href="#race-demo">Watch the race <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M8 3l5 5-5 5"></path></svg></a>
+                <svg class="lx-soft-art lx-mini-race" viewBox="0 0 240 120" aria-hidden="true">
+                  <path class="lx-blob" d="M150 120C120 96 128 54 168 40C206 27 240 48 240 48V120Z"></path>
+                  <path v-for="(l, i) in miniRace" :key="i" :d="l.d" :class="['lx-mini-line', 'p' + i]"></path>
+                </svg>
+              </article>
+              <article class="lx-soft">
+                <h3>Lessons at the end</h3>
+                <p>After day 30 you see what you would have had if you had kept your cash, followed the market or bought the best stock on day 0 and held it.</p>
+                <a class="lx-arrow-link" href="#" @click.prevent="playMain">Play to see yours <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M8 3l5 5-5 5"></path></svg></a>
+                <div class="lx-soft-art lx-lesson" aria-label="Lesson for the seed 1 replay">
+                  <p class="lx-lesson-head">If you had... <span>seed 1</span></p>
+                  <p><span>Traded like You did</span><b>7,865.56</b><i class="down">-21.34%</i></p>
+                  <p><span>Kept all your cash</span><b>10,000.00</b><i class="flat">0.00%</i></p>
+                  <p><span>Followed the market</span><b>10,617.80</b><i class="up">+6.17%</i></p>
+                  <p><span>Held MNGO from day 0</span><b>11,268.52</b><i class="up">+12.68%</i></p>
+                </div>
+              </article>
+            </div>
           </section>
 
-          <section class="l-band" aria-labelledby="why-title">
-            <div>
-              <p class="l-kicker">Why we built it</p>
-              <h2 class="l-h2" id="why-title">Feel the risk <span class="accent">before it is real.</span></h2>
-              <p>Trading apps are a few taps away, and many young people try them. Some lose real money before they ever feel the risk. Trading Arena lets you feel it first, with made-up money. Nothing you lose here is real.</p>
+          <!-- 4. Why it is different -->
+          <section class="lx-section lx-why" aria-labelledby="why-title">
+            <div class="lx-why-intro">
+              <h2 class="lx-h2" id="why-title">Why it is different</h2>
+              <p>Everything on this page comes from the real game. Nothing here is made up in the browser.</p>
             </div>
-            <ul class="l-points">
-              <li><i>01</i><b>No real money</b><span>Every stock and all the cash are made up.</span></li>
-              <li><i>02</i><b>Real market moves</b><span>Crashes, rallies, news and fees, like the real thing.</span></li>
-              <li><i>03</i><b>Same seed, same game</b><span>Share a seed number and compare with friends.</span></li>
+            <ul class="lx-why-grid">
+              <li>
+                <span class="lx-dot" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6"></path></svg></span>
+                <h3>A real C engine</h3>
+                <p>Every price, trade and bot move is worked out in C. This page only shows it.</p>
+                <a class="lx-chip" href="#in-c">How C is used</a>
+              </li>
+              <li>
+                <span class="lx-dot" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9 9h.01M15 15h.01M15 9h.01M9 15h.01"></path></svg></span>
+                <h3>Same seed, same game</h3>
+                <p>A seed always gives the same prices, news and bot trades. Share one and compare.</p>
+                <button class="lx-chip" type="button" @click="playSeed">Play seed 1</button>
+              </li>
+              <li>
+                <span class="lx-dot" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 5L5 19M7.5 7.5h.01M16.5 16.5h.01"></path></svg></span>
+                <h3>Every trade costs 0.15%</h3>
+                <p>Fees are part of the game, so trading often adds up.</p>
+                <a class="lx-chip" href="#how">How it works</a>
+              </li>
+              <li>
+                <span class="lx-dot" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 8V4M8 4h8M5 8h14v11H5zM9 13h.01M15 13h.01M9 16h6"></path></svg></span>
+                <h3>Three bots, three habits</h3>
+                <p>Careful Kim, Trend Tom and Random Rita each follow one simple rule.</p>
+                <a class="lx-chip" href="#rivals">Meet the bots</a>
+              </li>
             </ul>
           </section>
 
-          <section class="l-section" id="in-c" aria-labelledby="c-title">
-            <div class="l-head">
-              <div><p class="l-kicker">Under the hood</p><h2 class="l-h2" id="c-title">Written in <span class="accent">C</span></h2></div>
-              <p class="l-side">The whole game runs in C. This page only shows it and sends your clicks.</p>
+          <!-- 5. The five stocks -->
+          <section class="lx-section lx-center" aria-labelledby="stocks-title">
+            <h2 class="lx-h2" id="stocks-title">The five stocks</h2>
+            <p class="lx-sub">Made-up companies. Each one moves in its own way.</p>
+            <ul class="lx-badges">
+              <li v-for="st in seedStocks" :key="st.symbol"><span class="lx-badge">{{ st.symbol }}</span><b>{{ st.name }}</b><small>Up to {{ st.volPct }}% a day on its own</small></li>
+            </ul>
+          </section>
+
+          <!-- 6. Dark banner -->
+          <section class="lx-banner lx-dark" aria-labelledby="banner-title">
+            <svg class="lx-doodle-wave" viewBox="0 0 120 60" aria-hidden="true"><path d="M2 52C14 52 18 12 34 12C50 12 46 44 62 44C78 44 82 6 118 4"></path></svg>
+            <div class="lx-banner-text">
+              <h2 class="lx-h2" id="banner-title">Feel the risk before it costs real money</h2>
+              <button class="btn lx-pill lx-pill-white" type="button" @click="playMain">{{ playLabel }}</button>
             </div>
-            <div class="l-table-wrap">
+            <div class="lx-screen lx-worth" aria-live="off">
+              <p class="lx-worth-label">{{ bannerLabel }}</p>
+              <p class="lx-worth-value">{{ money(bannerWorth) }}</p>
+              <svg class="lx-worth-spark" viewBox="0 0 200 48" aria-hidden="true"><path :d="bannerSpark" :class="{ flat: bannerSpark === 'M4 24 L196 24' }"></path></svg>
+              <p class="lx-worth-note">{{ bannerNote }}</p>
+            </div>
+          </section>
+
+          <!-- 7. Every day moves -->
+          <section class="lx-section lx-moves" aria-labelledby="moves-title">
+            <figure class="lx-chart-wrap">
+              <span class="lx-offset" aria-hidden="true"></span>
+              <div class="lx-dark lx-chart-card">
+                <div class="lx-chart-head"><b>MNGO</b><span>{{ money(seedMango.last) }}</span><change-text :bp="seedMango.bp" suffix=" since day 0"></change-text></div>
+                <svg viewBox="0 0 560 260" role="img" aria-label="Mango Energy on seed 1, day 0 to day 30. It fell 11% in the day 6 crash, jumped 16% on day 8 news and ended at 90.35.">
+                  <line v-for="yy in [40, 96, 152, 208]" :key="yy" class="paper-line" x1="16" x2="544" :y1="yy" :y2="yy"></line>
+                  <g v-for="e in seedMango.events" :key="e.day"><line class="event-line" :x1="e.x" :x2="e.x" y1="24" y2="224"></line><text class="event-label" :x="e.x + 5" :y="e.y">{{ e.label }}</text></g>
+                  <path class="lx-price-area" :d="seedMango.area"></path>
+                  <path class="lx-price-line" :d="seedMango.line"></path>
+                  <text class="axis-label" x="16" y="248">Day 0</text><text class="axis-label" x="544" y="248" text-anchor="end">Day 30</text>
+                </svg>
+              </div>
+              <figcaption>Mango Energy on seed 1. Real prices from the C game.</figcaption>
+            </figure>
+            <div class="lx-moves-text">
+              <h2 class="lx-h2" id="moves-title">Every day moves</h2>
+              <p>Each Next day moves every price. Stocks follow the whole market, company news can move one stock by 10% to 25%, and about 1 day in 25 is a crash or a rally.</p>
+              <p>On seed 1 the market crashed on day 6. Two days later Mango Energy jumped on record profits.</p>
+            </div>
+          </section>
+
+          <!-- 8. 5 stocks, 3 bots, 30 days -->
+          <section class="lx-section lx-float" aria-labelledby="float-title">
+            <div class="lx-float-text">
+              <h2 class="lx-h2" id="float-title">5 stocks, 3 bots, 30&nbsp;days</h2>
+              <p>Pick from five made-up stocks, trade against three computer traders and see where you stand on day 30. Here is where each stock ended on seed 1.</p>
+            </div>
+            <div class="lx-float-art">
+              <span class="lx-circle" aria-hidden="true"></span>
+              <svg class="lx-doodle-loop" viewBox="0 0 200 320" aria-hidden="true"><path d="M150 4C60 30 40 120 110 150C170 176 120 240 60 230C10 222 30 160 80 190C130 220 110 300 70 316"></path></svg>
+              <ul class="lx-float-cards">
+                <li v-for="(st, i) in seedStocks" :key="st.symbol" class="lx-screen lx-stock" :style="{ '--i': i }">
+                  <span class="lx-stock-badge">{{ st.symbol }}</span>
+                  <span class="lx-stock-name"><b>{{ st.name }}</b><small>Day 30</small></span>
+                  <svg class="spark" :class="st.dir" viewBox="0 0 96 28" aria-hidden="true"><path :d="st.spark"></path></svg>
+                  <span class="lx-stock-price"><b>{{ money(st.last) }}</b><change-text :bp="st.bp"></change-text></span>
+                </li>
+              </ul>
+            </div>
+          </section>
+
+          <!-- 9a. How C is used -->
+          <section class="lx-section" id="in-c" aria-labelledby="c-title">
+            <div class="lx-head">
+              <h2 class="lx-h2" id="c-title">How C is used</h2>
+              <p>The whole game runs in C. This page only shows it and sends your clicks.</p>
+            </div>
+            <div class="l-table-wrap lx-table">
+              <!-- the existing <table class="l-table"> from the Paydown build, unchanged -->
               <table class="l-table">
                 <thead><tr><th scope="col">Idea</th><th scope="col">How the game uses it</th><th scope="col">Where</th></tr></thead>
                 <tbody>
@@ -120,27 +244,45 @@
             </div>
           </section>
 
-          <section class="l-section" id="rivals" aria-labelledby="bots-landing-title">
-            <div class="l-head">
-              <div><p class="l-kicker">Your rivals</p><h2 class="l-h2" id="bots-landing-title">Three bots. <span class="accent">Three&nbsp;habits.</span></h2></div>
-              <p class="l-side">Each bot follows one simple rule, written in bots.c. None of them can see the future.</p>
+          <!-- 9b. The bots -->
+          <section class="lx-section" id="rivals" aria-labelledby="bots-landing-title">
+            <div class="lx-head">
+              <h2 class="lx-h2" id="bots-landing-title">Three bots. Three habits.</h2>
+              <p>Each bot follows one simple rule, written in bots.c. None of them can see the future.</p>
             </div>
-            <ul class="l-bots">
-              <li class="l-bot" style="--c: var(--p1)"><div class="l-bot-top"><span class="l-bot-mark" aria-hidden="true">K</span><h3>Careful Kim</h3></div><p class="l-bot-rule">Buys dips below the average, sells at +10% or -8%.</p><p>She buys a stock when its price falls to 95% of its average so far, using 20% of her cash. She sells all of it once it is up 10% or down 8% from what she paid.</p></li>
-              <li class="l-bot" style="--c: var(--p2)"><div class="l-bot-top"><span class="l-bot-mark" aria-hidden="true">T</span><h3>Trend Tom</h3></div><p class="l-bot-rule">Buys after two up days, sells on the first down day.</p><p>He buys a stock after it rises two days in a row, using 25% of his cash. He sells all of it on the first day it falls.</p></li>
-              <li class="l-bot" style="--c: var(--p3)"><div class="l-bot-top"><span class="l-bot-mark" aria-hidden="true">R</span><h3>Random Rita</h3></div><p class="l-bot-rule">Trades small random amounts.</p><p>Each day she does nothing, buys 1 to 10 shares of a random stock, or sells a random amount of one she owns.</p></li>
+            <ul class="lx-bots">
+              <li class="lx-bot" style="--c: var(--p1)"><div class="lx-bot-top"><span class="lx-bot-mark" aria-hidden="true">K</span><h3>Careful Kim</h3></div><p class="lx-bot-rule">Buys dips below the average, sells at +10% or -8%.</p><p>She buys a stock when its price falls to 95% of its average so far, using 20% of her cash. She sells all of it once it is up 10% or down 8% from what she paid.</p></li>
+              <li class="lx-bot" style="--c: var(--p2)"><div class="lx-bot-top"><span class="lx-bot-mark" aria-hidden="true">T</span><h3>Trend Tom</h3></div><p class="lx-bot-rule">Buys after two up days, sells on the first down day.</p><p>He buys a stock after it rises two days in a row, using 25% of his cash. He sells all of it on the first day it falls.</p></li>
+              <li class="lx-bot" style="--c: var(--p3)"><div class="lx-bot-top"><span class="lx-bot-mark" aria-hidden="true">R</span><h3>Random Rita</h3></div><p class="lx-bot-rule">Trades small random amounts.</p><p>Each day she does nothing, buys 1 to 10 shares of a random stock, or sells a random amount of one she owns.</p></li>
             </ul>
           </section>
 
-          <section class="l-final" aria-labelledby="final-title">
-            <h2 class="l-h2" id="final-title">Ready for day 1?</h2>
-            <button class="btn btn-primary btn-pill btn-pill-lg" type="button" @click="playMain">{{ playLabel }}</button>
+          <!-- 10. CTA -->
+          <section class="lx-final" aria-labelledby="final-title">
+            <svg class="lx-doodle-down" viewBox="0 0 60 140" aria-hidden="true"><path d="M30 2C6 30 54 46 30 72C10 94 46 108 30 136"></path><path d="M20 126L30 138L40 126"></path></svg>
+            <h2 class="lx-h2" id="final-title">Play for free<br>and start now</h2>
+            <button class="btn btn-primary lx-pill" type="button" @click="playMain">{{ playLabel }}</button>
           </section>
         </main>
 
-        <footer class="l-footer">
-          <p>Trading Arena is a CPE101 project. The game runs in C.</p>
-          <p>The stocks are made up. No real money is involved. This is not financial advice.</p>
+        <!-- 11. Footer -->
+        <footer class="lx-footer">
+          <div class="lx-footer-brand">
+            <span class="lx-logo"><span class="lx-logo-dot" aria-hidden="true"></span>Trading Arena</span>
+            <p>A CPE101 project in C.</p>
+          </div>
+          <nav class="lx-footer-col" aria-label="Game">
+            <p>Game</p>
+            <a href="#how">How it works</a>
+            <a href="#rivals">The bots</a>
+            <a href="#in-c">How C is used</a>
+          </nav>
+          <nav class="lx-footer-col" aria-label="Project">
+            <p>Project</p>
+            <a href="https://github.com/Alesia-Peem/trading-arena" rel="noopener">Source on GitHub</a>
+            <a href="#" @click.prevent="playMain">{{ playLabel }}</a>
+          </nav>
+          <p class="lx-footer-line">Trading Arena is a CPE101 project. The stocks are made up. No real money is involved. This is not financial advice.</p>
         </footer>
       </div>
     </div>
@@ -394,8 +536,8 @@
                @pointermove="onMove" @pointerleave="hover = null">
             <defs>
               <linearGradient id="price-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" style="stop-color: var(--violet)" stop-opacity="0.35"></stop>
-                <stop offset="100%" style="stop-color: var(--violet)" stop-opacity="0"></stop>
+                <stop offset="0%" style="stop-color: var(--lime)" stop-opacity="0.6"></stop>
+                <stop offset="100%" style="stop-color: var(--lime)" stop-opacity="0"></stop>
               </linearGradient>
             </defs>
             <line v-for="px in paperX" :key="'px' + px" class="paper-line" :x1="px" :x2="px" :y1="m.top" :y2="height - m.bottom"></line>
@@ -463,8 +605,8 @@
       <svg :viewBox="'0 0 ' + width + ' ' + height" :height="height" role="img" :aria-label="label">
         <defs>
           <linearGradient :id="gid" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" style="stop-color: var(--violet)" stop-opacity="0.16"></stop>
-            <stop offset="100%" style="stop-color: var(--violet)" stop-opacity="0"></stop>
+            <stop offset="0%" style="stop-color: var(--lime)" stop-opacity="0.35"></stop>
+            <stop offset="100%" style="stop-color: var(--lime)" stop-opacity="0"></stop>
           </linearGradient>
         </defs>
         <line v-for="vx in vLines" :key="'v' + vx" class="paper-line" :x1="vx" :x2="vx" :y1="g.top" :y2="g.top + g.h"></line>
@@ -476,6 +618,7 @@
           <text class="event-label" :x="e.x + 5" :y="e.y">{{ e.text }}</text>
         </g>
         <path v-if="youArea" class="you-area" :d="youArea" :fill="'url(#' + gid + ')'"></path>
+        <path v-for="l in lines.filter((q) => q.isYou)" :key="'h' + l.key" class="race-halo" :d="l.d"></path>
         <path v-for="l in lines" :key="'l' + l.key" :class="['race-line', l.isYou ? 'is-you' : 'bot-' + l.dash]" :style="{ stroke: l.color }" :d="l.d"></path>
         <circle v-for="l in lines" :key="'c' + l.key" class="race-dot" :class="{ 'is-you': l.isYou }" :cx="l.ex" :cy="l.ey" :r="l.isYou ? 5 : 3.5" :style="{ fill: l.color }"></circle>
         <text v-for="h in hLines" :key="'a' + h.v" class="axis-label" :x="g.left - 8" :y="h.y + 3.5" text-anchor="end">{{ h.text }}</text>
@@ -495,7 +638,7 @@
         <p class="lr-day" aria-hidden="true">Day <b>{{ day }}</b> of {{ R.numDays }}</p>
         <button v-if="!still" class="btn btn-ghost lr-btn" type="button" @click="toggle">{{ buttonText }}</button>
       </div>
-      <race-plot :players="R.players" :t="t" :num-days="R.numDays" :start-cash="R.startCash" :cells="5" snap :events="R.events" :label="summary"></race-plot>
+      <race-plot :players="R.players" :t="t" :num-days="R.numDays" :start-cash="R.startCash" :cells="5" :events="R.events" :label="summary"></race-plot>
       <p class="lr-final" :class="{ shown: phase === 'done' }" :aria-hidden="phase === 'done' ? 'false' : 'true'">{{ finalText }}</p>
       <p class="lr-note">A real game on seed 1, replayed. In it, You bought 49 shares of Durian Tech on day 0 and held them. The dashed line is the 10,000.00 everyone starts with. <button class="lr-link" type="button" @click="$emit('play-seed')">Play seed 1 yourself</button></p>
       <details class="table-view">

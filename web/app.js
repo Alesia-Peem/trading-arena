@@ -421,6 +421,28 @@ const RACE_REPLAY = {
   ],
 };
 
+/*
+ * Seed 1 stock prices, recorded from the C server (not made up in JavaScript).
+ * Prices are the same in every seed 1 game, whatever the players do.
+ * To record again (in an empty scratch folder; finishing a game writes scores.txt there):
+ *   ./arena-server 8795 &
+ *   curl -X POST 'localhost:8795/api/new?seed=1'
+ *   for i in $(seq 30); do curl -s -X POST localhost:8795/api/next > last.json; done
+ *   # copy state.stocks[i].history and state.indexHistory from last.json
+ * volPct is state.stocks[i].volatilityBp / 100.
+ */
+const SEED1 = {
+  stocks: [
+    { symbol: "GRF", name: "Golden Rice Farms", volPct: 2, history: [5000, 4951, 5027, 4961, 4918, 4914, 4662, 4597, 4550, 4479, 4404, 4326, 4350, 4274, 4304, 4246, 4320, 4402, 4369, 4369, 4403, 4403, 4371, 4424, 4482, 4403, 4419, 4392, 4982, 4942, 4862] },
+    { symbol: "BSR", name: "Bangkok Sky Rail", volPct: 3, history: [12000, 11772, 11533, 11327, 11599, 11398, 10715, 10995, 11104, 8903, 11070, 10782, 10889, 11058, 11430, 11418, 11642, 11525, 11480, 11568, 12086, 12273, 12173, 12246, 12269, 12286, 13104, 13072, 12725, 12578, 12694] },
+    { symbol: "MNGO", name: "Mango Energy", volPct: 4, history: [8000, 8194, 7932, 7939, 8061, 7824, 6930, 6905, 8032, 7896, 8023, 7785, 7964, 7909, 8218, 8417, 8161, 8319, 8477, 8662, 9104, 9324, 9137, 9132, 9327, 9379, 9937, 9831, 9461, 9232, 9035] },
+    { symbol: "DTEC", name: "Durian Tech", volPct: 6, history: [20000, 20536, 21466, 21491, 22129, 22837, 20608, 20082, 20899, 20679, 20530, 15171, 15477, 15863, 15656, 15692, 15442, 15205, 16152, 16911, 18338, 17499, 17301, 16799, 15846, 15074, 16275, 15166, 14536, 15047, 15674] },
+    { symbol: "LUCK", name: "Lucky Coin Crypto", volPct: 12, history: [1500, 1539, 1478, 1543, 1459, 1439, 1153, 1237, 1164, 1073, 964, 951, 894, 804, 859, 909, 814, 885, 977, 885, 1018, 1052, 937, 936, 923, 846, 860, 762, 760, 851, 929] },
+  ],
+  /* From state.news: day 6 "Market crash! ...", day 8 "Mango Energy posts record profits! ..." */
+  mangoEvents: [{ day: 6, label: "Market crash" }, { day: 8, label: "Mango Energy news" }],
+};
+
 /* A value scale that fits exactly `cells` squares of chart paper, with a round step. */
 function paperScale(low, high, cells) {
   if (high === low) { low -= 100; high += 100; }
@@ -858,6 +880,40 @@ const App = component("app-tpl", {
       return "Welcome back, " + name + ". Here is your portfolio on day " + s.value.day + " of " + s.value.numDays + ".";
     });
 
+
+    /* ---------- Landing page data (recorded seed 1, or the live game for the banner) ---------- */
+    const seedStocks = SEED1.stocks.map((st) => {
+      const h = st.history, last = h[h.length - 1], bp = changeBp(h[0], last);
+      const lo = Math.min(...h), hi = Math.max(...h);
+      const spark = smoothPath(h.map((p, d) => [3 + (d / 30) * 90, 3 + ((hi - p) / (hi - lo)) * 22]));
+      return { ...st, last, bp, dir: direction(bp), spark };
+    });
+    const seedMango = (() => {
+      const h = SEED1.stocks[2].history, lo = Math.min(...h), hi = Math.max(...h);
+      const x = (d) => 16 + (d / 30) * 528, y = (p) => 40 + ((hi - p) / (hi - lo)) * 168;
+      const pts = h.map((p, d) => [x(d), y(p)]);
+      const line = pathFrom(pts);
+      return { line, area: line + ` L${x(30)} 224 L${x(0)} 224 Z`, last: h[30], bp: changeBp(h[0], h[30]),
+               events: SEED1.mangoEvents.map((e, k) => ({ ...e, x: x(e.day), y: 36 + k * 16 })) };
+    })();
+    const miniRace = RACE_REPLAY.players.map((p) => {
+      const all = RACE_REPLAY.players.flatMap((q) => q.worth), lo = Math.min(...all), hi = Math.max(...all);
+      return { d: pathFrom(p.worth.map((v, d) => [8 + (d / 30) * 224, 12 + ((hi - v) / (hi - lo)) * 96])) };
+    }).reverse();
+    /* Banner number: the player's own game when there is one, else the starting cash. Never invented. */
+    const started = computed(() => !!s.value && (s.value.day > 0 || s.value.trades.length > 0));
+    const bannerWorth = computed(() => (started.value ? s.value.you.netWorth : (s.value ? s.value.startCash : 1000000)));
+    const bannerLabel = computed(() => (started.value ? "Your net worth" : "Starting cash"));
+    const bannerNote = computed(() => (!started.value ? "Everyone starts with the same."
+      : s.value.gameOver ? "Your game is over. Day 30 of 30." : "Your game, day " + s.value.day + " of 30."));
+    const bannerSpark = computed(() => {
+      if (!started.value) return "M4 24 L196 24";   /* day 0: everyone is flat at the starting cash */
+      const w = s.value.race.find((r) => r.isYou).worth;
+      if (w.length < 2) return "M4 24 L196 24";
+      const lo = Math.min(...w), hi = Math.max(...w);
+      return pathFrom(w.map((v, d) => [4 + (d / 30) * 192, hi === lo ? 24 : 4 + ((hi - v) / (hi - lo)) * 40]));
+    });
+
     /* Ticker: each stock with today's move, repeated so the scrolling loop has no gap. */
     const tickerLoop = computed(() => {
       if (!s.value) return [];
@@ -984,7 +1040,8 @@ const App = component("app-tpl", {
 
     return { start, results, dayText, meterWidth, indexBp, ringPct, initials, greeting, tickerLoop,
              navOpen, activeSection, theme, toggleTheme, navGame, navPortfolio, openStart, openResults, nextDay, reload,
-             landingMode, playLabel, playMain, playNew, playResults, playSeed, goHome };
+             landingMode, playLabel, playMain, playNew, playResults, playSeed, goHome,
+             seedStocks, seedMango, miniRace, bannerWorth, bannerLabel, bannerNote, bannerSpark };
   },
 });
 
