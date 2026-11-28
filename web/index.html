@@ -3,9 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Stock Trading Arena: trade made-up stocks for 30 days against three computer traders. A CPE101 project in C.">
+  <meta name="description" content="Stock Trading Arena is a CPE101 project in C. Trade made-up stocks for 30 days against three computer traders.">
   <meta name="theme-color" content="#f5f6fa">
   <title>Trading Arena</title>
+  <script>
+    /* Pick the saved theme before the page draws, so it never flashes the wrong colors. */
+    try { if (localStorage.getItem("arena-theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
+  </script>
   <!-- Fonts load from Google Fonts when online; without internet the page falls back to system fonts. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -76,6 +80,12 @@
             <span class="day-track" aria-hidden="true"><span class="day-fill" :style="{ width: meterWidth }"></span></span>
           </div>
           <div class="topbar-actions">
+            <button class="icon-btn theme-btn" type="button" @click="toggleTheme"
+                    :aria-label="theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+                    :title="theme === 'dark' ? 'Light theme' : 'Dark theme'">
+              <svg v-if="theme === 'dark'" class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
+              <svg v-else class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg>
+            </button>
             <button class="btn btn-ghost" type="button" :disabled="store.busy" @click="openStart">New game</button>
             <button v-if="s && s.gameOver" class="btn btn-primary" type="button" @click="openResults">See results</button>
             <button v-else class="btn btn-primary" type="button" :disabled="!s || store.busy" @click="nextDay">
@@ -130,7 +140,7 @@
             <all-time class="span-4" id="top10"></all-time>
           </div>
 
-          <p class="footer-note">Trading Arena · CPE101 project · Game logic in C, page in Vue 3. Made-up stocks, no real money.</p>
+          <p class="footer-note">Trading Arena is a CPE101 project. The game logic runs in C, and this page uses Vue 3. The stocks are made up, and no real money is involved.</p>
         </main>
       </div>
     </div>
@@ -249,7 +259,7 @@
         <div class="card-head">
           <div>
             <h2 id="chart-title">{{ stock.name }} <span class="muted-symbol">{{ stock.symbol }}</span></h2>
-            <p class="note">Moves up to {{ stock.volatilityBp / 100 }}% a day on its own, plus {{ stock.betaPct / 100 }}x the market.</p>
+            <p class="note">Moves up to {{ stock.volatilityBp / 100 }}% a day on its own and follows {{ stock.betaPct / 100 }} times the market's move.</p>
           </div>
           <div class="chart-price">
             <p class="big-number">{{ money(stock.price) }}</p>
@@ -267,8 +277,8 @@
                @pointermove="onMove" @pointerleave="hover = null">
             <defs>
               <linearGradient id="price-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="var(--violet)" stop-opacity="0.35"></stop>
-                <stop offset="100%" stop-color="var(--violet)" stop-opacity="0"></stop>
+                <stop offset="0%" style="stop-color: var(--violet)" stop-opacity="0.35"></stop>
+                <stop offset="100%" style="stop-color: var(--violet)" stop-opacity="0"></stop>
               </linearGradient>
             </defs>
             <g v-for="t in scale.ticks" :key="'t' + t">
@@ -331,8 +341,8 @@
         <svg v-if="s" :viewBox="'0 0 ' + width + ' ' + height" role="img" :aria-label="label">
           <defs>
             <linearGradient id="you-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="var(--violet)" stop-opacity="0.25"></stop>
-              <stop offset="100%" stop-color="var(--violet)" stop-opacity="0"></stop>
+              <stop offset="0%" style="stop-color: var(--violet)" stop-opacity="0.25"></stop>
+              <stop offset="100%" style="stop-color: var(--violet)" stop-opacity="0"></stop>
             </linearGradient>
           </defs>
           <g v-for="t in scale.ticks" :key="'t' + t">
@@ -359,7 +369,7 @@
         <svg class="donut" viewBox="0 0 120 120" role="img" :aria-label="label">
           <circle class="donut-track" cx="60" cy="60" r="46"></circle>
           <circle v-for="seg in segments" :key="seg.key" class="donut-seg" cx="60" cy="60" r="46"
-                  :stroke="seg.color" :stroke-dasharray="seg.dash" :stroke-dashoffset="seg.offset"></circle>
+                  :style="{ stroke: seg.color }" :stroke-dasharray="seg.dash" :stroke-dashoffset="seg.offset"></circle>
         </svg>
         <div class="donut-center">
           <b>{{ investedPct }}%</b>
@@ -504,7 +514,7 @@
           <span class="alltime-worth">{{ money(e.netWorth) }}</span>
           <span class="alltime-meta">seed {{ e.seed }}, {{ e.date }}</span>
         </li>
-        <li class="empty" v-if="s.allTime.length === 0">No finished games yet. Play all 30 days to get on the board.</li>
+        <li class="empty" v-if="s.allTime.length === 0">No finished games yet. Finish all 30 days to appear here.</li>
       </ol>
     </section>
   </script>
@@ -544,9 +554,9 @@
   <script type="text/x-template" id="results-dialog-tpl">
     <dialog ref="dlg" class="results-dialog">
       <div class="dialog-body" v-if="s && s.gameOver">
-        <p class="kicker">Game over · Day {{ s.numDays }}</p>
+        <p class="kicker">Game over after day {{ s.numDays }}</p>
         <h2>{{ title }}</h2>
-        <p class="note">{{ s.you.netWorth < s.startCash ? "Markets are risky. That's the point." : "Was it skill or luck? Try another seed." }}</p>
+        <p class="note">{{ s.you.netWorth < s.startCash ? "You lost money. Real markets carry the same risk." : "Was it skill or luck? Try another seed." }}</p>
         <p class="saved-note" v-if="savedNote">{{ savedNote }}</p>
         <ol class="board final-board">
           <li v-for="(p, rank) in s.leaderboard" :key="rank" :class="{ you: p.isYou }">

@@ -29,11 +29,12 @@ const percent = (bp) => (bp > 0 ? "+" : bp < 0 ? "-" : "") + MONEY.format(Math.a
 const changeBp = (from, to) => (from > 0 ? Math.trunc(((to - from) * 10000) / from) : 0);
 const direction = (n) => (n > 0 ? "up" : n < 0 ? "down" : "flat");
 
-/* One color per player, in race order (0 = you, then the three bots). Used in charts, dots and avatars. */
-const PLAYER_COLORS = ["#7c3aed", "#2563eb", "#d97706", "#db2777"];
-/* One color per stock, in market order, for the allocation donut. */
-const STOCK_COLORS = ["#d97706", "#2563eb", "#ea580c", "#059669", "#db2777"];
-const CASH_COLOR = "#cbd5e1";
+/* One color per player, in race order (0 = you, then the three bots). The values live in style.css,
+   so they change with the theme. */
+const PLAYER_COLORS = ["var(--p0)", "var(--p1)", "var(--p2)", "var(--p3)"];
+/* One color per stock, in market order, for the allocation donut (also set in style.css). */
+const STOCK_COLORS = ["var(--s0)", "var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)"];
+const CASH_COLOR = "var(--cash)";
 function colorOf(name) {
   const race = store.state ? store.state.race : [];
   const i = race.findIndex((r) => r.name === name);
@@ -265,8 +266,10 @@ const StatCards = component("stat-cards-tpl", {
         moved = (order.findIndex((o) => o.you) + 1) - rank;
       }
       const leader = s.leaderboard[0], second = s.leaderboard[1];
-      const rankNote = rank === 1
-        ? "Ahead of " + second.name + " by " + money(you.netWorth - second.netWorth)
+      const allTied = s.leaderboard.every((p) => p.netWorth === leader.netWorth);
+      const rankNote = allTied ? "All four players have the same net worth"
+        : rank === 1 && you.netWorth === second.netWorth ? "Tied with " + second.name
+        : rank === 1 ? "Ahead of " + second.name + " by " + money(you.netWorth - second.netWorth)
         : "Behind " + leader.name + " by " + money(leader.netWorth - you.netWorth);
 
       return [
@@ -464,7 +467,7 @@ const TradePanel = component("trade-panel-tpl", {
     const error = computed(() => {
       if (qty.value === "" || store.state.gameOver) return "";
       if (qtyNum.value === null) return "Shares must be a whole number from 1 to 1,000,000.";
-      if (side.value === "buy" && qtyNum.value > maxBuy.value) return "You can afford at most " + count(maxBuy.value) + " (fee included).";
+      if (side.value === "buy" && qtyNum.value > maxBuy.value) return "You can afford at most " + count(maxBuy.value) + ", fee included.";
       if (side.value === "sell" && qtyNum.value > owned.value) return "You only own " + count(owned.value) + ".";
       return "";
     });
@@ -597,7 +600,7 @@ const ResultsDialog = component("results-dialog-tpl", {
       const s = store.state;
       if (!s.resultSaved) return "";
       return s.yourPlace > 0
-        ? "Saved to scores.txt: you placed #" + s.yourPlace + " on the all-time top 10."
+        ? "Saved to scores.txt. You placed number " + s.yourPlace + " in the all-time top 10."
         : "Saved to scores.txt, but not in the top 10 this time.";
     });
     /* The lesson numbers come from the C server (display.c), the same as the terminal. */
@@ -668,6 +671,21 @@ const App = component("app-tpl", {
 
     /* Sidebar: links to each section, and the one you're looking at is highlighted. */
     const navOpen = ref(false);
+
+    /* Theme button: light or dark, remembered in this browser. index.html sets it before the page draws. */
+    const theme = ref(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+    function toggleTheme() {
+      const root = document.documentElement;
+      if (!reducedMotion()) {
+        root.classList.add("theme-fade");
+        setTimeout(() => root.classList.remove("theme-fade"), 350);
+      }
+      theme.value = theme.value === "dark" ? "light" : "dark";
+      root.dataset.theme = theme.value;
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.content = theme.value === "dark" ? "#0b0e1a" : "#f5f6fa";
+      try { localStorage.setItem("arena-theme", theme.value); } catch (e) { /* ignore */ }
+    }
     const activeSection = ref("dashboard");
     const navGame = [
       { id: "dashboard", label: "Dashboard", icon: "M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z" },
@@ -733,7 +751,7 @@ const App = component("app-tpl", {
     onBeforeUnmount(() => { document.removeEventListener("keydown", onKey); if (spy) spy.disconnect(); });
 
     return { start, results, dayText, meterWidth, indexBp, ringPct, initials, greeting, tickerLoop,
-             navOpen, activeSection, navGame, navPortfolio, openStart, openResults, nextDay, reload };
+             navOpen, activeSection, theme, toggleTheme, navGame, navPortfolio, openStart, openResults, nextDay, reload };
   },
 });
 
