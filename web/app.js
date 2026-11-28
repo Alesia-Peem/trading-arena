@@ -29,7 +29,19 @@ const percent = (bp) => (bp > 0 ? "+" : bp < 0 ? "-" : "") + MONEY.format(Math.a
 const changeBp = (from, to) => (from > 0 ? Math.trunc(((to - from) * 10000) / from) : 0);
 const direction = (n) => (n > 0 ? "up" : n < 0 ? "down" : "flat");
 
-const helpers = { money, signedMoney, count, percent, changeBp, direction };
+/* One color per player, in race order (0 = you, then the three bots). Used in charts, dots and avatars. */
+const PLAYER_COLORS = ["#a78bfa", "#60a5fa", "#f5c66b", "#f472b6"];
+/* One color per stock, in market order, for the allocation donut. */
+const STOCK_COLORS = ["#f5c66b", "#60a5fa", "#fb923c", "#34d399", "#f472b6"];
+const CASH_COLOR = "#4b5578";
+function colorOf(name) {
+  const race = store.state ? store.state.race : [];
+  const i = race.findIndex((r) => r.name === name);
+  return i >= 0 ? PLAYER_COLORS[i % PLAYER_COLORS.length] : CASH_COLOR;
+}
+const reducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const helpers = { money, signedMoney, count, percent, changeBp, direction, colorOf };
 
 /* Round axis numbers, e.g. 52.00, 56.00, 60.00 instead of 53.21, 57.37 ... */
 function niceScale(low, high, wantedTicks) {
@@ -51,6 +63,30 @@ function niceScale(low, high, wantedTicks) {
 
 /* "M x y L x y ..." for an SVG line through the points. */
 const pathFrom = (points) => points.map(([px, py], i) => (i === 0 ? "M" : "L") + px.toFixed(1) + " " + py.toFixed(1)).join(" ");
+
+/* A smooth curve through the points that never overshoots them (monotone cubic,
+   Fritsch-Carlson), so a smooth line still shows the true highs and lows. */
+function smoothPath(points) {
+  const n = points.length;
+  if (n < 3) return pathFrom(points);
+  const f = (v) => v.toFixed(1);
+  const slope = [];
+  for (let i = 0; i < n - 1; i++) slope.push((points[i + 1][1] - points[i][1]) / (points[i + 1][0] - points[i][0]));
+  const t = [slope[0]];
+  for (let i = 1; i < n - 1; i++) t.push(slope[i - 1] * slope[i] <= 0 ? 0 : (slope[i - 1] + slope[i]) / 2);
+  t.push(slope[n - 2]);
+  for (let i = 0; i < n - 1; i++) {
+    if (slope[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
+    const a = t[i] / slope[i], b = t[i + 1] / slope[i], h = a * a + b * b;
+    if (h > 9) { const k = 3 / Math.sqrt(h); t[i] = k * a * slope[i]; t[i + 1] = k * b * slope[i]; }
+  }
+  let d = "M" + f(points[0][0]) + " " + f(points[0][1]);
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = points[i], [x1, y1] = points[i + 1], h = (x1 - x0) / 3;
+    d += ` C${f(x0 + h)} ${f(y0 + h * t[i])} ${f(x1 - h)} ${f(y1 - h * t[i + 1])} ${f(x1)} ${f(y1)}`;
+  }
+  return d;
+}
 
 /* The width of an element, kept up to date when the window changes size. */
 function useWidth(elRef, fallback) {
@@ -125,16 +161,40 @@ const ChangeText = {
 
 const DayRecap = component("day-recap-tpl", { props: ["recap"], emits: ["close"] });
 
-/* A tiny line with no axes, for the stock list. */
+/* Money (in cents) that counts from its old value to the new one in about 0.6 s. */
+const CountUp = {
+  template: "#count-up-tpl",
+  props: { value: { type: Number, required: true }, signed: { type: Boolean, default: false } },
+  setup(props) {
+    const current = ref(props.value);
+    let frame = 0;
+    watch(() => props.value, (to, from) => {
+      cancelAnimationFrame(frame);
+      if (reducedMotion() || from === undefined) { current.value = to; return; }
+      const start = performance.now(), duration = 600;
+      const tick = (now) => {
+        const k = Math.min(1, (now - start) / duration), ease = 1 - (1 - k) ** 3;
+        current.value = Math.round(from + (to - from) * ease);
+        if (k < 1) frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+    });
+    onBeforeUnmount(() => cancelAnimationFrame(frame));
+    const shown = computed(() => (props.signed ? signedMoney(current.value) : money(current.value)));
+    return { shown };
+  },
+};
+
+/* A tiny line with no axes, for the market tiles. */
 const Sparkline = {
   template: "#sparkline-tpl",
-  props: { history: { type: Array, required: true } },
+  props: { history: { type: Array, required: true }, dir: { type: String, default: "flat" } },
   setup(props) {
     const path = computed(() => {
       const h = props.history, width = 96, height = 28, pad = 3;
       const low = Math.min(...h), high = Math.max(...h);
       const last = Math.max(1, h.length - 1);
-      return pathFrom(h.map((p, day) => [
+      return smoothPath(h.map((p, day) => [
         pad + (day / last) * (width - 2 * pad),
         high === low ? height / 2 : pad + ((high - p) / (high - low)) * (height - 2 * pad),
       ]));
@@ -149,13 +209,113 @@ const selectStock = (i) => { store.selected = i; store.tradeMsg = null; };
 
 const Standings = component("standings-tpl");
 
+const dayBp = (stock) => {
+  const h = stock.history;
+  return h.length >= 2 ? changeBp(h[h.length - 2], stock.price) : 0;
+};
+
+/* Market tiles: tinted by today's move (a heat map), and flashed once when the price changes. */
 const StockList = component("stock-list-tpl", {
   setup() {
-    const dayBp = (stock) => {
-      const h = stock.history;
-      return h.length >= 2 ? changeBp(h[h.length - 2], stock.price) : 0;
+    const heat = (bp) => {
+      if (bp === 0) return "heat-flat";
+      const level = Math.abs(bp) < 100 ? 1 : Math.abs(bp) < 400 ? 2 : 3;
+      return (bp > 0 ? "heat-up-" : "heat-down-") + level;
     };
-    return { select: selectStock, dayBp };
+    const flashing = reactive([false, false, false, false, false]);
+    watch(() => store.state && store.state.day, (day, before) => {
+      if (day === undefined || before === undefined || day === before) return;
+      store.state.stocks.forEach((st, i) => {
+        flashing[i] = false;
+        requestAnimationFrame(() => { flashing[i] = dayBp(st) !== 0; });
+      });
+      setTimeout(() => flashing.fill(false), 1000);
+    });
+    return { select: selectStock, dayBp, heat, flashing };
+  },
+});
+
+/* The four cards at the top: net worth, today's profit or loss, rank, cash. */
+const ICONS = {
+  wallet: "M3 7h15a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7zM3 7l12-4v4M16.5 14h.01",
+  chart: "M3 3v18h18M7 15l4-4 3 3 6-6",
+  trophy: "M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3",
+  coins: "M9 6a6 3 0 1 0 12 0a6 3 0 1 0-12 0M9 6v5c0 1.7 2.7 3 6 3s6-1.3 6-3V6M3 11c0 1.7 2.7 3 6 3M3 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3",
+};
+const ORDINAL = ["1st", "2nd", "3rd", "4th"];
+const arrowPct = (bp) => (bp > 0 ? "↑ " : bp < 0 ? "↓ " : "") + MONEY.format(Math.abs(bp) / 100) + "%";
+
+const StatCards = component("stat-cards-tpl", {
+  setup() {
+    const cards = computed(() => {
+      const s = store.state, you = s.you;
+      const mine = s.race.find((r) => r.isYou).worth;
+      const before = mine.length >= 2 ? mine[mine.length - 2] : mine[0];
+      const todayCents = you.netWorth - before;
+      const todayBp = changeBp(before, you.netWorth);
+      const totalBp = changeBp(s.startCash, you.netWorth);
+
+      const rank = s.leaderboard.findIndex((p) => p.isYou) + 1;
+      /* Yesterday's rank, from everyone's net worth one day back. */
+      let moved = 0;
+      if (mine.length >= 2) {
+        const at = mine.length - 2;
+        const order = s.race.map((r, i) => ({ i, v: r.worth[at], you: r.isYou }))
+          .sort((a, b) => b.v - a.v || a.i - b.i);
+        moved = (order.findIndex((o) => o.you) + 1) - rank;
+      }
+      const leader = s.leaderboard[0], second = s.leaderboard[1];
+      const rankNote = rank === 1
+        ? "Ahead of " + second.name + " by " + money(you.netWorth - second.netWorth)
+        : "Behind " + leader.name + " by " + money(leader.netWorth - you.netWorth);
+
+      return [
+        { key: "worth", label: "Net worth", cents: you.netWorth, icon: ICONS.wallet, tone: "violet",
+          badge: arrowPct(totalBp), badgeDir: direction(totalBp), note: "Started with " + money(s.startCash) },
+        { key: "today", label: "Today's profit or loss", cents: todayCents, signed: true, icon: ICONS.chart,
+          tone: todayCents < 0 ? "red" : "green", badge: s.day > 0 ? arrowPct(todayBp) : "", badgeDir: direction(todayBp),
+          note: s.day === 0 ? "Press Next day to start the market" : "Change on day " + s.day },
+        { key: "rank", label: "Your rank", text: ORDINAL[rank - 1] + " of " + s.leaderboard.length, icon: ICONS.trophy,
+          tone: "amber", badge: moved > 0 ? "↑ " + moved + " place" : moved < 0 ? "↓ " + -moved + " place" : "",
+          badgeDir: direction(moved), note: rankNote },
+        { key: "cash", label: "Cash", cents: you.cash, icon: ICONS.coins, tone: "blue",
+          badge: "", note: "Fees paid " + money(you.feesPaid) },
+      ];
+    });
+    return { cards };
+  },
+});
+
+/* Where your money is: cash plus each stock you own, as a donut. */
+const Allocation = component("allocation-tpl", {
+  setup() {
+    const R = 46, C = 2 * Math.PI * R;
+    const parts = computed(() => {
+      const s = store.state, you = s.you;
+      const list = s.stocks.map((st, i) => ({ key: st.symbol, label: st.symbol, value: you.shares[i] * st.price, color: STOCK_COLORS[i] }))
+        .filter((p) => p.value > 0);
+      list.push({ key: "cash", label: "Cash", value: you.cash, color: CASH_COLOR });
+      return list;
+    });
+    const segments = computed(() => {
+      const total = parts.value.reduce((sum, p) => sum + p.value, 0) || 1;
+      const gap = parts.value.length > 1 ? 2 : 0;
+      let used = 0;
+      return parts.value.map((p) => {
+        const len = (p.value / total) * C;
+        const draw = Math.max(0, len - gap);
+        const seg = { ...p, dash: draw.toFixed(2) + " " + (C - draw).toFixed(2), offset: (-used).toFixed(2),
+                      pctText: MONEY.format((p.value / total) * 100).replace(/\.?0+$/, "") + "%" };
+        used += len;
+        return seg;
+      });
+    });
+    const investedPct = computed(() => {
+      const you = store.state.you;
+      return you.netWorth > 0 ? Math.round(((you.netWorth - you.cash) * 100) / you.netWorth) : 0;
+    });
+    const label = computed(() => segments.value.map((x) => x.label + " " + x.pctText).join(", "));
+    return { segments, investedPct, label };
   },
 });
 
@@ -184,13 +344,13 @@ const PriceChart = component("price-chart-tpl", {
     const y = (price) => m.top + ((scale.value.max - price) / (scale.value.max - scale.value.min)) * plotH;
 
     const points = computed(() => history.value.map((p, day) => [x(day), y(p)]));
-    const linePath = computed(() => pathFrom(points.value));
+    const linePath = computed(() => smoothPath(points.value));
     const areaPath = computed(() => {
       const pts = points.value, bottom = m.top + plotH;
       return linePath.value + ` L${pts[pts.length - 1][0].toFixed(1)} ${bottom} L${pts[0][0].toFixed(1)} ${bottom} Z`;
     });
     const marketPath = computed(() =>
-      marketLine.value.length > 1 ? pathFrom(marketLine.value.map((v, day) => [x(day), y(v)])) : "");
+      marketLine.value.length > 1 ? smoothPath(marketLine.value.map((v, day) => [x(day), y(v)])) : "");
     const dayTicks = computed(() => [0, 5, 10, 15, 20, 25, 30].filter((d) => d <= numDays.value));
     const marks = computed(() => store.state.trades.filter((t) => t.stock === store.selected));
     const sinceStartBp = computed(() => changeBp(history.value[0], stock.value.price));
@@ -248,8 +408,18 @@ const RaceChart = component("race-chart-tpl", {
       .map(({ r, i }) => ({
         key: i,
         cls: r.isYou ? "is-you" : "bot-" + i,
-        d: pathFrom(r.worth.map((v, day) => [x(day), y(v)])),
+        color: PLAYER_COLORS[i % PLAYER_COLORS.length],
+        d: smoothPath(r.worth.map((v, day) => [x(day), y(v)])),
       })));
+
+    /* A soft shaded area under your own line. */
+    const youArea = computed(() => {
+      const mine = race.value.find((r) => r.isYou);
+      if (!mine || mine.worth.length < 2) return "";
+      const pts = mine.worth.map((v, day) => [x(day), y(v)]);
+      const bottom = m.value.top + plotH.value;
+      return smoothPath(pts) + ` L${pts[pts.length - 1][0].toFixed(1)} ${bottom} L${pts[0][0].toFixed(1)} ${bottom} Z`;
+    });
 
     /* Name each line at its end, nudged apart so labels never overlap. */
     const labels = computed(() => {
@@ -257,7 +427,7 @@ const RaceChart = component("race-chart-tpl", {
       const list = race.value.map((r, i) => {
         const last = r.worth.length - 1;
         return {
-          key: i, isYou: r.isYou, x: x(last), y: y(r.worth[last]),
+          key: i, isYou: r.isYou, x: x(last), y: y(r.worth[last]), color: PLAYER_COLORS[i % PLAYER_COLORS.length],
           text: r.name.length > maxChars ? r.name.slice(0, maxChars - 1) + "..." : r.name,
         };
       }).sort((a, b) => a.y - b.y);
@@ -267,7 +437,7 @@ const RaceChart = component("race-chart-tpl", {
     const label = computed(() =>
       `Net worth of all players from day 0 to day ${store.state.day}. Leading: ${store.state.leaderboard[0].name}.`);
 
-    return { wrap, width, height, m, scale, x, y, dayTicks, lines, labels, label };
+    return { wrap, width, height, m, scale, x, y, dayTicks, lines, labels, label, youArea };
   },
 });
 
@@ -331,7 +501,13 @@ const TradePanel = component("trade-panel-tpl", {
       }
     }
 
-    return { side, qty, stock, maxBuy, owned, qtyNum, value, fee, error, canSubmit, chips, setSide, submit };
+    /* The - and + buttons next to the shares box. */
+    function step(by) {
+      const now = /^\d+$/.test(qty.value) ? Number(qty.value) : 0;
+      qty.value = String(Math.min(MAX_ORDER_QTY, Math.max(1, now + by)));
+    }
+
+    return { side, qty, stock, maxBuy, owned, qtyNum, value, fee, error, canSubmit, chips, setSide, submit, step };
   },
 });
 
@@ -472,6 +648,49 @@ const App = component("app-tpl", {
       : "Day " + s.value.day + " of " + s.value.numDays + (s.value.gameOver ? ", game over" : "")));
     const meterWidth = computed(() => (s.value ? (100 * s.value.day) / s.value.numDays : 0) + "%");
     const indexBp = computed(() => changeBp(s.value.indexStart, s.value.index));
+    const ringPct = computed(() => (s.value ? Math.round((100 * s.value.day) / s.value.numDays) : 0));
+    const initials = computed(() => (s.value ? s.value.you.name : "You").trim().split(/\s+/)
+      .map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "YO");
+    const greeting = computed(() => {
+      if (!s.value) return "Connecting to the C server...";
+      const name = s.value.you.name;
+      if (s.value.gameOver) return "Game over, " + name + ". Open the results to see how you did.";
+      if (s.value.day === 0) return "Welcome, " + name + ". You have " + money(s.value.startCash) + " and " + s.value.numDays + " days. Pick a stock to begin.";
+      return "Welcome back, " + name + ". Here is your portfolio on day " + s.value.day + " of " + s.value.numDays + ".";
+    });
+
+    /* Ticker: each stock with today's move, repeated so the scrolling loop has no gap. */
+    const tickerLoop = computed(() => {
+      if (!s.value) return [];
+      const one = s.value.stocks.map((st) => ({ symbol: st.symbol, price: st.price, bp: dayBp(st) }));
+      return [...one, ...one, ...one, ...one];
+    });
+
+    /* Sidebar: links to each section, and the one you're looking at is highlighted. */
+    const navOpen = ref(false);
+    const activeSection = ref("dashboard");
+    const navGame = [
+      { id: "dashboard", label: "Dashboard", icon: "M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z" },
+      { id: "market", label: "Market", icon: "M3 3v18h18M7 15l4-4 3 3 6-6" },
+      { id: "trade", label: "Trade", icon: "M7 10h14l-4-4M17 14H3l4 4" },
+      { id: "race", label: "The race", icon: "M4 22V4M4 4h13l-2 4 2 4H4" },
+    ];
+    const navPortfolio = computed(() => [
+      { id: "holdings", label: "Holdings", icon: ICONS.wallet },
+      { id: "trades", label: "Your trades", icon: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
+        badge: s.value && s.value.trades.length ? String(s.value.trades.length) : "" },
+      { id: "bots", label: "Rival bots", icon: "M12 8V4M8 4h8M5 8h14v11H5zM9 13h.01M15 13h.01M9 16h6" },
+      { id: "top10", label: "All-time top 10", icon: ICONS.trophy },
+    ]);
+    let spy = null;
+    function watchSections() {
+      if (spy || !("IntersectionObserver" in window)) return;
+      spy = new IntersectionObserver((entries) => {
+        entries.forEach((e) => { if (e.isIntersecting) activeSection.value = e.target.id; });
+      }, { rootMargin: "-25% 0px -65% 0px" });
+      ["dashboard", "market", "trade", "race", "trades", "holdings", "bots", "top10"]
+        .forEach((id) => { const el = document.getElementById(id); if (el) spy.observe(el); });
+    }
 
     const openStart = () => start.value.open();
     const openResults = () => results.value.open();
@@ -506,18 +725,23 @@ const App = component("app-tpl", {
     onMounted(async () => {
       document.addEventListener("keydown", onKey);
       await reload();
+      nextTick(watchSections);
       /* A fresh game nobody has touched yet: start with the welcome screen. */
       if (s.value && s.value.day === 0 && s.value.trades.length === 0) openStart();
       else if (s.value && s.value.gameOver) openResults();
     });
-    onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
+    onBeforeUnmount(() => { document.removeEventListener("keydown", onKey); if (spy) spy.disconnect(); });
 
-    return { start, results, dayText, meterWidth, indexBp, openStart, openResults, nextDay, reload };
+    return { start, results, dayText, meterWidth, indexBp, ringPct, initials, greeting, tickerLoop,
+             navOpen, activeSection, navGame, navPortfolio, openStart, openResults, nextDay, reload };
   },
 });
 
 const app = createApp(App);
 app.component("change-text", ChangeText);
+app.component("count-up", CountUp);
+app.component("stat-cards", StatCards);
+app.component("allocation", Allocation);
 app.component("day-recap", DayRecap);
 app.component("sparkline", Sparkline);
 app.component("standings", Standings);

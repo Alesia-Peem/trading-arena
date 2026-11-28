@@ -4,7 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Stock Trading Arena: trade made-up stocks for 30 days against three computer traders. A CPE101 project in C.">
+  <meta name="theme-color" content="#0b0e1a">
   <title>Trading Arena</title>
+  <!-- Fonts load from Google Fonts when online; without internet the page falls back to system fonts. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -19,53 +24,116 @@
 
   <!-- ===================== The whole page ===================== -->
   <script type="text/x-template" id="app-tpl">
-    <header class="topbar">
-      <div class="topbar-inner">
+    <div class="shell" :class="{ 'nav-open': navOpen }">
+
+      <!-- ---------- Sidebar ---------- -->
+      <aside class="sidebar" aria-label="Sections">
         <div class="brand">
-          <h1>Trading Arena</h1>
-          <p class="seed">{{ s ? (s.you.name + ", seed " + s.seed) : "Connecting to the C server" }}</p>
+          <span class="brand-mark" aria-hidden="true">TA</span>
+          <span class="brand-text"><b>Trading Arena</b><small>CPE101 Market Game</small></span>
         </div>
 
-        <div class="progress" aria-live="polite">
-          <p class="progress-label">
-            <span>{{ dayText }}</span>
-            <span class="index-text" v-if="s">Market {{ money(s.index) }} <change-text :bp="indexBp"></change-text></span>
-          </p>
-          <div class="meter" aria-hidden="true"><div class="meter-fill" :style="{ width: meterWidth }"></div></div>
+        <nav class="nav">
+          <p class="nav-group">Game</p>
+          <a v-for="item in navGame" :key="item.id" :href="'#' + item.id" class="nav-link"
+             :class="{ active: activeSection === item.id }" @click="navOpen = false">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="item.icon"></path></svg>
+            {{ item.label }}
+          </a>
+          <p class="nav-group">Portfolio</p>
+          <a v-for="item in navPortfolio" :key="item.id" :href="'#' + item.id" class="nav-link"
+             :class="{ active: activeSection === item.id }" @click="navOpen = false">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="item.icon"></path></svg>
+            {{ item.label }}
+            <span class="nav-badge" v-if="item.badge">{{ item.badge }}</span>
+          </a>
+        </nav>
+
+        <div class="side-card" v-if="s">
+          <div class="ring" :style="{ '--p': ringPct }" aria-hidden="true"><span>{{ s.day }}</span></div>
+          <div>
+            <p class="side-card-title">{{ s.gameOver ? "Game over" : "Day " + s.day + " of " + s.numDays }}</p>
+            <p class="side-card-note">{{ s.gameOver ? "See how you did" : (s.numDays - s.day) + " trading days left" }}</p>
+          </div>
         </div>
 
-        <div class="topbar-actions">
-          <button class="btn btn-ghost" type="button" :disabled="store.busy" @click="openStart">New game</button>
-          <button v-if="s && s.gameOver" class="btn btn-primary" type="button" @click="openResults">See results</button>
-          <button v-else class="btn btn-primary" type="button" :disabled="!s || store.busy" @click="nextDay">
-            Next day <kbd>N</kbd>
-          </button>
+        <div class="user" v-if="s">
+          <span class="avatar" aria-hidden="true">{{ initials }}</span>
+          <span class="user-text"><b>{{ s.you.name }}</b><small>Seed {{ s.seed }}</small></span>
         </div>
-      </div>
-    </header>
-
-    <div class="banner banner-error" role="alert" v-if="store.offline">
-      <p>Can't reach the game server. Start it with <code>./arena-server</code> in the trading-arena folder, then try again.</p>
-      <button class="btn btn-ghost" type="button" @click="reload">Try again</button>
-    </div>
-
-    <day-recap v-if="store.recap" :recap="store.recap" @close="store.recap = null"></day-recap>
-
-    <main class="layout" id="main" :aria-busy="store.busy ? 'true' : 'false'">
-      <standings></standings>
-      <div class="col-main">
-        <stock-list></stock-list>
-        <price-chart></price-chart>
-        <race-chart></race-chart>
-      </div>
-      <aside class="col-side">
-        <trade-panel></trade-panel>
-        <account-panel></account-panel>
-        <trades-list></trades-list>
-        <bots-list></bots-list>
-        <all-time></all-time>
       </aside>
-    </main>
+      <div class="scrim" @click="navOpen = false" aria-hidden="true"></div>
+
+      <!-- ---------- Main column ---------- -->
+      <div class="main-col">
+        <header class="topbar">
+          <button class="icon-btn menu-btn" type="button" aria-label="Open the menu" @click="navOpen = !navOpen">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+          </button>
+          <p class="crumbs"><span>Arena</span><span class="crumb-sep" aria-hidden="true">/</span><b>Dashboard</b></p>
+          <div class="day-pill" aria-live="polite">
+            <span>{{ dayText }}</span>
+            <span class="day-track" aria-hidden="true"><span class="day-fill" :style="{ width: meterWidth }"></span></span>
+          </div>
+          <div class="topbar-actions">
+            <button class="btn btn-ghost" type="button" :disabled="store.busy" @click="openStart">New game</button>
+            <button v-if="s && s.gameOver" class="btn btn-primary" type="button" @click="openResults">See results</button>
+            <button v-else class="btn btn-primary" type="button" :disabled="!s || store.busy" @click="nextDay">
+              Next day <kbd>N</kbd>
+            </button>
+          </div>
+        </header>
+
+        <!-- Ticker: every stock's price and today's move. The list is doubled so the loop has no gap. -->
+        <div class="ticker" v-if="s" aria-hidden="true">
+          <div class="ticker-track">
+            <span class="tick" v-for="(t, i) in tickerLoop" :key="i">
+              <b>{{ t.symbol }}</b> {{ money(t.price) }}
+              <span :class="['tick-move', direction(t.bp)]">{{ t.bp > 0 ? "▲" : t.bp < 0 ? "▼" : "•" }} {{ percent(Math.abs(t.bp)).replace("+", "") }}</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="banner banner-error" role="alert" v-if="store.offline">
+          <p>Can't reach the game server. Start it with <code>./arena-server</code> in the trading-arena folder, then try again.</p>
+          <button class="btn btn-ghost" type="button" @click="reload">Try again</button>
+        </div>
+
+        <main class="content" id="main" :aria-busy="store.busy ? 'true' : 'false'">
+          <div class="page-head" id="dashboard">
+            <div>
+              <h1>Dashboard</h1>
+              <p class="lead">{{ greeting }}</p>
+            </div>
+          </div>
+
+          <transition name="pop">
+            <day-recap v-if="store.recap" :key="store.recap.day" :recap="store.recap" @close="store.recap = null"></day-recap>
+          </transition>
+
+          <stat-cards></stat-cards>
+
+          <stock-list id="market"></stock-list>
+
+          <div class="grid">
+            <price-chart class="span-8"></price-chart>
+            <trade-panel class="span-4" id="trade"></trade-panel>
+
+            <race-chart class="span-8" id="race"></race-chart>
+            <standings class="span-4"></standings>
+
+            <trades-list class="span-8" id="trades"></trades-list>
+            <allocation class="span-4"></allocation>
+
+            <account-panel class="span-4" id="holdings"></account-panel>
+            <bots-list class="span-4" id="bots"></bots-list>
+            <all-time class="span-4" id="top10"></all-time>
+          </div>
+
+          <p class="footer-note">Trading Arena · CPE101 project · Game logic in C, page in Vue 3. Made-up stocks, no real money.</p>
+        </main>
+      </div>
+    </div>
 
     <start-dialog ref="start"></start-dialog>
     <results-dialog ref="results" @new-game="openStart"></results-dialog>
@@ -76,91 +144,143 @@
     <span :class="['change', dir]">{{ text }}</span>
   </script>
 
+  <!-- A number that counts to its new value (instantly when reduced motion is on). -->
+  <script type="text/x-template" id="count-up-tpl">
+    <span class="count-up">{{ shown }}</span>
+  </script>
+
   <script type="text/x-template" id="day-recap-tpl">
-    <div class="recap" role="status" :class="{ 'is-crash': recap.event < 0, 'is-rally': recap.event > 0 }">
-      <p class="recap-day">Day {{ recap.day }}</p>
-      <p class="recap-item">You <change-text :bp="recap.youBp"></change-text></p>
-      <p class="recap-item">Market <change-text :bp="recap.marketBp"></change-text></p>
-      <p class="recap-news" v-if="recap.news">{{ recap.news }}</p>
-      <p class="recap-news quiet" v-else>No news today.</p>
-      <button class="recap-close" type="button" aria-label="Hide the day summary" @click="$emit('close')">Hide</button>
+    <div class="recap card" role="status" :class="{ 'is-crash': recap.event < 0, 'is-rally': recap.event > 0 }">
+      <span class="recap-icon" aria-hidden="true">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M4 4h12v16H6a2 2 0 0 1-2-2V4zM16 8h4v10a2 2 0 0 1-2 2M8 8h4M8 12h4M8 16h2"></path></svg>
+      </span>
+      <div class="recap-body">
+        <p class="recap-kicker">Day {{ recap.day }} {{ recap.news ? "news" : "summary" }}</p>
+        <p class="recap-news" v-if="recap.news">{{ recap.news }}</p>
+        <p class="recap-news quiet" v-else>Quiet day. No company news.</p>
+        <p class="recap-stats">You <change-text :bp="recap.youBp"></change-text><span class="dot" aria-hidden="true"></span>Market <change-text :bp="recap.marketBp"></change-text></p>
+      </div>
+      <button class="icon-btn recap-close" type="button" aria-label="Hide the day summary" @click="$emit('close')">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
     </div>
   </script>
 
-  <!-- ===================== The race (standings) ===================== -->
-  <script type="text/x-template" id="standings-tpl">
-    <section class="standings" aria-labelledby="board-title">
-      <h2 class="sr-only" id="board-title">Leaderboard</h2>
-      <ol class="board standings-list" v-if="s">
-        <li v-for="(p, rank) in s.leaderboard" :key="p.name + rank" :class="{ you: p.isYou }">
-          <span class="board-rank">{{ rank + 1 }}</span>
-          <span class="board-name">{{ p.name }}</span>
-          <span class="board-worth">{{ money(p.netWorth) }}</span>
-          <span class="board-pct"><change-text :bp="changeBp(s.startCash, p.netWorth)"></change-text></span>
-        </li>
-      </ol>
-      <ol class="board standings-list" v-else>
-        <li class="skeleton-tile" v-for="n in 4" :key="n"></li>
-      </ol>
+  <!-- ===================== Stat cards ===================== -->
+  <script type="text/x-template" id="stat-cards-tpl">
+    <section class="stats" aria-label="Your numbers">
+      <template v-if="s">
+        <article class="card stat" v-for="c in cards" :key="c.key">
+          <div class="stat-top">
+            <span :class="['stat-icon', c.tone]" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24"><path :d="c.icon"></path></svg>
+            </span>
+            <span v-if="c.badge" :class="['stat-badge', c.badgeDir]">{{ c.badge }}</span>
+          </div>
+          <p class="stat-label">{{ c.label }}</p>
+          <p class="stat-value">
+            <count-up v-if="c.cents !== undefined" :value="c.cents" :signed="c.signed"></count-up>
+            <template v-else>{{ c.text }}</template>
+          </p>
+          <p class="stat-note">{{ c.note }}</p>
+        </article>
+      </template>
+      <template v-else>
+        <div class="card stat skeleton" v-for="n in 4" :key="n"></div>
+      </template>
     </section>
   </script>
 
-  <!-- ===================== Market list ===================== -->
-  <script type="text/x-template" id="stock-list-tpl">
-    <section class="panel market" aria-labelledby="market-title">
-      <div class="panel-head">
-        <h2 id="market-title">Market</h2>
-        <p class="note">Pick a stock to see its chart and trade it. Keys 1 to 5 work too.</p>
+  <!-- ===================== Leaderboard ===================== -->
+  <script type="text/x-template" id="standings-tpl">
+    <section class="card" aria-labelledby="board-title">
+      <div class="card-head">
+        <div><h2 id="board-title">Leaderboard</h2><p class="note">Net worth right now</p></div>
       </div>
-      <div class="stock-list" v-if="s">
-        <button v-for="(stock, i) in s.stocks" :key="stock.symbol" class="stock-row" type="button"
+      <transition-group tag="ol" name="rank" class="board" v-if="s">
+        <li v-for="(p, rank) in s.leaderboard" :key="p.name + (p.isYou ? ':you' : '')" :class="{ you: p.isYou }">
+          <span class="board-rank">{{ rank + 1 }}</span>
+          <span class="player-dot" :style="{ background: colorOf(p.name) }" aria-hidden="true"></span>
+          <span class="board-name">{{ p.name }}<small v-if="p.isYou">You</small></span>
+          <span class="board-worth">{{ money(p.netWorth) }}</span>
+          <span class="board-pct"><change-text :bp="changeBp(s.startCash, p.netWorth)"></change-text></span>
+        </li>
+      </transition-group>
+    </section>
+  </script>
+
+  <!-- ===================== Market (heat map tiles) ===================== -->
+  <script type="text/x-template" id="stock-list-tpl">
+    <section class="market" aria-labelledby="market-title">
+      <div class="section-head">
+        <h2 id="market-title">Market today</h2>
+        <p class="note">Pick a stock to chart and trade it. Keys 1 to 5 work too.</p>
+      </div>
+      <div class="tiles" v-if="s">
+        <button v-for="(stock, i) in s.stocks" :key="stock.symbol" type="button"
+                :class="['card', 'tile', heat(dayBp(stock)), { flash: flashing[i] }]"
                 :aria-pressed="String(i === store.selected)" @click="select(i)">
-          <span class="symbol">{{ stock.symbol }}</span>
-          <span class="name-cell">
-            <span class="stock-name">{{ stock.name }}</span>
-            <span class="stock-owned" v-if="s.you.shares[i] > 0">You own {{ count(s.you.shares[i]) }}</span>
+          <span class="tile-top">
+            <span class="tile-symbol">{{ stock.symbol }}</span>
+            <change-text :bp="dayBp(stock)"></change-text>
           </span>
-          <span class="spark-cell"><sparkline :history="stock.history"></sparkline></span>
-          <span class="price">{{ money(stock.price) }}</span>
-          <change-text :bp="dayBp(stock)"></change-text>
+          <span class="tile-name">{{ stock.name }}</span>
+          <span class="tile-bottom">
+            <span class="tile-price">{{ money(stock.price) }}</span>
+            <sparkline :history="stock.history" :dir="direction(dayBp(stock))"></sparkline>
+          </span>
+          <span class="tile-owned" v-if="s.you.shares[i] > 0">You own {{ count(s.you.shares[i]) }}</span>
         </button>
       </div>
-      <div class="stock-list" v-else>
-        <div class="skeleton-row" v-for="n in 5" :key="n"></div>
+      <div class="tiles" v-else>
+        <div class="card tile skeleton" v-for="n in 5" :key="n"></div>
       </div>
     </section>
   </script>
 
   <script type="text/x-template" id="sparkline-tpl">
-    <svg class="spark" viewBox="0 0 96 28" aria-hidden="true"><path :d="path"></path></svg>
+    <svg class="spark" :class="dir" viewBox="0 0 96 28" aria-hidden="true"><path :d="path"></path></svg>
   </script>
 
   <!-- ===================== Price chart ===================== -->
   <script type="text/x-template" id="price-chart-tpl">
-    <section class="panel chart-card" aria-labelledby="chart-title">
+    <section class="card chart-card" aria-labelledby="chart-title">
       <template v-if="s">
-        <div class="chart-head">
+        <div class="card-head">
           <div>
-            <h2 id="chart-title"><span class="symbol">{{ stock.symbol }}</span> {{ stock.name }}</h2>
-            <p class="note">Moves up to {{ stock.volatilityBp / 100 }}% a day on its own, plus {{ stock.betaPct / 100 }}x the market. Dashed line: the whole market, for comparison.</p>
+            <h2 id="chart-title">{{ stock.name }} <span class="muted-symbol">{{ stock.symbol }}</span></h2>
+            <p class="note">Moves up to {{ stock.volatilityBp / 100 }}% a day on its own, plus {{ stock.betaPct / 100 }}x the market.</p>
           </div>
           <div class="chart-price">
             <p class="big-number">{{ money(stock.price) }}</p>
             <p><change-text :bp="sinceStartBp" suffix=" since day 0"></change-text></p>
           </div>
         </div>
+        <div class="legend">
+          <span><i class="key key-price"></i>{{ stock.symbol }}</span>
+          <span><i class="key key-market"></i>Whole market</span>
+          <span><i class="key key-buy"></i>Your buy</span>
+          <span><i class="key key-sell"></i>Your sell</span>
+        </div>
         <div class="chart-wrap" ref="wrap">
           <svg ref="svg" :viewBox="'0 0 ' + width + ' ' + height" role="img" :aria-label="label"
                @pointermove="onMove" @pointerleave="hover = null">
+            <defs>
+              <linearGradient id="price-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--violet)" stop-opacity="0.35"></stop>
+                <stop offset="100%" stop-color="var(--violet)" stop-opacity="0"></stop>
+              </linearGradient>
+            </defs>
             <g v-for="t in scale.ticks" :key="'t' + t">
               <line class="gridline" :x1="m.left" :x2="width - m.right" :y1="y(t)" :y2="y(t)"></line>
               <text class="axis-label" :x="m.left - 10" :y="y(t) + 4" text-anchor="end">{{ money(t) }}</text>
             </g>
             <text v-for="d in dayTicks" :key="'d' + d" class="axis-label" :x="x(d)" :y="height - 6" text-anchor="middle">{{ d === 0 ? "Day 0" : d }}</text>
             <path v-if="marketPath" class="market-line" :d="marketPath"></path>
-            <path v-if="history.length > 1" class="price-area" :d="areaPath"></path>
-            <path v-if="history.length > 1" class="price-line" :d="linePath"></path>
-            <circle class="end-dot" :cx="x(history.length - 1)" :cy="y(stock.price)" r="4"></circle>
+            <path v-if="history.length > 1" class="price-area" :d="areaPath" fill="url(#price-fill)"></path>
+            <path v-if="history.length > 1" class="price-line draw" :key="'line' + store.selected" :d="linePath" pathLength="1"></path>
+            <circle class="end-dot" :cx="x(history.length - 1)" :cy="y(stock.price)" r="4.5"></circle>
+            <circle class="end-pulse" :cx="x(history.length - 1)" :cy="y(stock.price)" r="4.5"></circle>
             <g v-for="(t, i) in marks" :key="'m' + i" :class="['trade-mark', t.qty > 0 ? 'is-buy' : 'is-sell']">
               <circle :cx="x(t.day)" :cy="y(t.price)" r="8"></circle>
               <text :x="x(t.day)" :y="y(t.price) + 4" text-anchor="middle">{{ t.qty > 0 ? "B" : "S" }}</text>
@@ -194,48 +314,92 @@
           </div>
         </details>
       </template>
-      <div class="skeleton-chart" v-else></div>
+      <div class="skeleton skeleton-chart" v-else></div>
     </section>
   </script>
 
   <!-- ===================== The race chart ===================== -->
   <script type="text/x-template" id="race-chart-tpl">
-    <section class="panel race-card" aria-labelledby="race-title">
-      <div class="panel-head">
-        <h2 id="race-title">The race</h2>
-        <p class="note">Everyone's net worth, day by day.</p>
+    <section class="card race-card" aria-labelledby="race-title">
+      <div class="card-head">
+        <div><h2 id="race-title">The race</h2><p class="note">Everyone's net worth, day by day</p></div>
+      </div>
+      <div class="legend" v-if="s">
+        <span v-for="r in s.race" :key="r.name"><i class="key" :class="r.isYou ? 'key-you' : 'key-bot'" :style="{ '--c': colorOf(r.name) }"></i>{{ r.isYou ? r.name + " (you)" : r.name }}</span>
       </div>
       <div class="race-wrap" ref="wrap">
         <svg v-if="s" :viewBox="'0 0 ' + width + ' ' + height" role="img" :aria-label="label">
+          <defs>
+            <linearGradient id="you-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--violet)" stop-opacity="0.25"></stop>
+              <stop offset="100%" stop-color="var(--violet)" stop-opacity="0"></stop>
+            </linearGradient>
+          </defs>
           <g v-for="t in scale.ticks" :key="'t' + t">
             <line class="gridline" :x1="m.left" :x2="width - m.right" :y1="y(t)" :y2="y(t)"></line>
             <text class="axis-label" :x="m.left - 10" :y="y(t) + 4" text-anchor="end">{{ money(t) }}</text>
           </g>
           <text v-for="d in dayTicks" :key="'d' + d" class="axis-label" :x="x(d)" :y="height - 6" text-anchor="middle">{{ d === 0 ? "Day 0" : d }}</text>
-          <path v-for="line in lines" :key="line.key" :class="['race-line', line.cls]" :d="line.d"></path>
-          <text v-for="l in labels" :key="'l' + l.key" :class="['race-label', { 'is-you': l.isYou }]" :x="l.x + 8" :y="l.y + 4">{{ l.text }}</text>
+          <path v-if="youArea" class="you-area" :d="youArea" fill="url(#you-fill)"></path>
+          <path v-for="line in lines" :key="line.key" :class="['race-line', line.cls]" :style="{ stroke: line.color }" :d="line.d"></path>
+          <text v-for="l in labels" :key="'l' + l.key" :class="['race-label', { 'is-you': l.isYou }]" :style="{ fill: l.color }" :x="l.x + 8" :y="l.y + 4">{{ l.text }}</text>
         </svg>
-        <div class="skeleton-chart" v-else></div>
+        <div class="skeleton skeleton-chart" v-else></div>
       </div>
+    </section>
+  </script>
+
+  <!-- ===================== Allocation (donut) ===================== -->
+  <script type="text/x-template" id="allocation-tpl">
+    <section class="card" aria-labelledby="alloc-title" v-if="s">
+      <div class="card-head">
+        <div><h2 id="alloc-title">Where your money is</h2><p class="note">Cash and each stock, by value</p></div>
+      </div>
+      <div class="donut-wrap">
+        <svg class="donut" viewBox="0 0 120 120" role="img" :aria-label="label">
+          <circle class="donut-track" cx="60" cy="60" r="46"></circle>
+          <circle v-for="seg in segments" :key="seg.key" class="donut-seg" cx="60" cy="60" r="46"
+                  :stroke="seg.color" :stroke-dasharray="seg.dash" :stroke-dashoffset="seg.offset"></circle>
+        </svg>
+        <div class="donut-center">
+          <b>{{ investedPct }}%</b>
+          <span>invested</span>
+        </div>
+      </div>
+      <ul class="alloc-list">
+        <li v-for="seg in segments" :key="'l' + seg.key">
+          <i :style="{ background: seg.color }" aria-hidden="true"></i>
+          <span>{{ seg.label }}</span>
+          <b>{{ seg.pctText }}</b>
+        </li>
+      </ul>
     </section>
   </script>
 
   <!-- ===================== Trade box ===================== -->
   <script type="text/x-template" id="trade-panel-tpl">
-    <section class="panel trade-panel" aria-labelledby="trade-title">
+    <section class="card trade-panel" aria-labelledby="trade-title">
       <template v-if="s">
+        <div class="card-head">
+          <div>
+            <h2 id="trade-title">{{ side === "buy" ? "Buy" : "Sell" }} {{ stock.symbol }}</h2>
+            <p class="note">at {{ money(stock.price) }} a share</p>
+          </div>
+        </div>
         <div class="side-switch" role="group" aria-label="Buy or sell">
           <button type="button" :aria-pressed="String(side === 'buy')" @click="setSide('buy')">Buy</button>
           <button type="button" :aria-pressed="String(side === 'sell')" @click="setSide('sell')" :disabled="owned === 0">Sell</button>
         </div>
 
-        <h2 id="trade-title">{{ side === "buy" ? "Buy" : "Sell" }} {{ stock.symbol }} <span class="at-price">at {{ money(stock.price) }}</span></h2>
-
         <form class="trade-form" novalidate @submit.prevent="submit">
           <div class="field">
             <label for="qty">Shares</label>
-            <input id="qty" v-model.trim="qty" type="text" inputmode="numeric" autocomplete="off"
-                   :aria-invalid="String(!!error)" aria-describedby="qty-helper qty-error">
+            <div class="stepper">
+              <button type="button" class="step" aria-label="One share less" @click="step(-1)">−</button>
+              <input id="qty" v-model.trim="qty" type="text" inputmode="numeric" autocomplete="off"
+                     :aria-invalid="String(!!error)" aria-describedby="qty-helper qty-error">
+              <button type="button" class="step" aria-label="One share more" @click="step(1)">+</button>
+            </div>
             <div class="chips">
               <button v-for="c in chips" :key="c.label" type="button" class="chip" :disabled="c.qty < 1"
                       @click="qty = String(c.qty)">{{ c.label }}</button>
@@ -246,71 +410,82 @@
           </div>
 
           <div class="order-total" v-if="qtyNum !== null">
-            <p><span>{{ count(qtyNum) }} x {{ money(stock.price) }}</span><span class="num">{{ money(value) }}</span></p>
+            <p><span>{{ count(qtyNum) }} × {{ money(stock.price) }}</span><span class="num">{{ money(value) }}</span></p>
             <p><span>Fee {{ s.feeBp / 100 }}%</span><span class="num">{{ side === "buy" ? "+" : "-" }}{{ money(fee) }}</span></p>
             <p class="order-sum"><span>{{ side === "buy" ? "You pay" : "You get" }}</span><b>{{ money(side === "buy" ? value + fee : value - fee) }}</b></p>
           </div>
 
-          <button class="btn btn-primary btn-block" type="submit" :disabled="!canSubmit">
+          <button class="btn btn-primary btn-block" :class="side === 'sell' ? 'btn-sell' : ''" type="submit" :disabled="!canSubmit">
             {{ side === "buy" ? "Buy" : "Sell" }} {{ qtyNum === null ? "" : count(qtyNum) }} {{ stock.symbol }}
           </button>
-          <p class="trade-message" :class="store.tradeMsg && (store.tradeMsg.ok ? 'ok' : 'error')" aria-live="polite">{{ store.tradeMsg ? store.tradeMsg.text : "" }}</p>
+          <transition name="pop">
+            <p v-if="store.tradeMsg" :key="store.tradeMsg.text" class="trade-message" :class="store.tradeMsg.ok ? 'ok' : 'error'" aria-live="polite">{{ store.tradeMsg.text }}</p>
+          </transition>
         </form>
       </template>
-      <div class="skeleton-chart short" v-else></div>
+      <div class="skeleton skeleton-chart short" v-else></div>
     </section>
   </script>
 
-  <!-- ===================== Account ===================== -->
+  <!-- ===================== Holdings ===================== -->
   <script type="text/x-template" id="account-panel-tpl">
-    <section class="plain account" aria-labelledby="account-title" v-if="s">
-      <h2 id="account-title">Your account</h2>
-      <p class="big-number">{{ money(s.you.netWorth) }}</p>
-      <change-text :bp="changeBp(s.startCash, s.you.netWorth)" suffix=" since the start"></change-text>
-      <dl class="facts">
-        <div><dt>Cash</dt><dd>{{ money(s.you.cash) }}</dd></div>
-        <div><dt>In stocks</dt><dd>{{ money(s.you.netWorth - s.you.cash) }}</dd></div>
-        <div><dt>Fees paid</dt><dd>{{ money(s.you.feesPaid) }}</dd></div>
-      </dl>
-      <h3>Holdings</h3>
+    <section class="card" aria-labelledby="account-title" v-if="s">
+      <div class="card-head">
+        <div><h2 id="account-title">Holdings</h2><p class="note">Profit or loss uses the average price you paid</p></div>
+      </div>
       <ul class="holdings">
         <li v-for="h in holdings" :key="h.symbol">
-          <button class="holding-link symbol" type="button" @click="select(h.index)">{{ h.symbol }}</button>
+          <button class="holding-link" type="button" @click="select(h.index)">{{ h.symbol }}</button>
           <span class="count">{{ count(h.shares) }} shares<span class="avg">paid {{ money(h.avg) }} each</span></span>
           <span class="value">{{ money(h.value) }}
             <span :class="['change', direction(h.pl)]">{{ signedMoney(h.pl) }} ({{ percent(h.plBp) }})</span>
           </span>
         </li>
-        <li class="empty" v-if="holdings.length === 0">No shares yet. Pick a stock and buy some.</li>
+        <li class="empty" v-if="holdings.length === 0">No shares yet. Pick a stock in Market today, then buy.</li>
       </ul>
     </section>
   </script>
 
   <!-- ===================== Your trades ===================== -->
   <script type="text/x-template" id="trades-list-tpl">
-    <section class="plain trades-panel" aria-labelledby="trades-title" v-if="s">
-      <h2 id="trades-title">Your trades</h2>
-      <ol class="trades">
-        <li v-for="(t, i) in newestFirst" :key="i">
-          <span class="trade-day">Day {{ t.day }}</span>
-          <span class="trade-what"><b :class="t.qty > 0 ? 'is-buy' : 'is-sell'">{{ t.qty > 0 ? "Bought" : "Sold" }}</b>
-            {{ count(Math.abs(t.qty)) }} {{ s.stocks[t.stock].symbol }} at {{ money(t.price) }}</span>
-          <span class="trade-fee">fee {{ money(t.fee) }}</span>
-        </li>
-        <li class="empty" v-if="s.trades.length === 0">No trades yet. Your buys and sells show up here and on the chart.</li>
-      </ol>
+    <section class="card trades-panel" aria-labelledby="trades-title" v-if="s">
+      <div class="card-head">
+        <div><h2 id="trades-title">Your trades</h2><p class="note">Newest first. They also show on the chart.</p></div>
+        <span class="count-pill">{{ s.trades.length }}</span>
+      </div>
+      <div class="table-scroll tall" v-if="s.trades.length">
+        <table class="data-table">
+          <thead><tr><th>Stock</th><th>Type</th><th class="r">Shares</th><th class="r">Price</th><th class="r">Fee</th><th class="r">Day</th></tr></thead>
+          <tbody>
+            <tr v-for="(t, i) in newestFirst" :key="i">
+              <td><span class="asset"><span class="asset-mark">{{ s.stocks[t.stock].symbol[0] }}</span><b>{{ s.stocks[t.stock].symbol }}</b></span></td>
+              <td><span :class="['status', t.qty > 0 ? 'is-buy' : 'is-sell']">{{ t.qty > 0 ? "Bought" : "Sold" }}</span></td>
+              <td class="r num">{{ count(Math.abs(t.qty)) }}</td>
+              <td class="r num">{{ money(t.price) }}</td>
+              <td class="r num muted">{{ money(t.fee) }}</td>
+              <td class="r num muted">{{ t.day }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="empty" v-else>No trades yet. Your buys and sells show up here and on the chart.</p>
     </section>
   </script>
 
   <!-- ===================== Bots ===================== -->
   <script type="text/x-template" id="bots-list-tpl">
-    <section class="plain bots-panel" aria-labelledby="bots-title" v-if="s">
-      <h2 id="bots-title">{{ s.day === 0 ? "Bots" : "Bots on day " + s.day }}</h2>
+    <section class="card bots-panel" aria-labelledby="bots-title" v-if="s">
+      <div class="card-head">
+        <div><h2 id="bots-title">Rival bots</h2><p class="note">{{ s.day === 0 ? "They start trading on day 1" : "What they did on day " + s.day }}</p></div>
+      </div>
       <ul class="bots">
         <li v-for="bot in s.bots" :key="bot.name">
-          <p class="bot-name">{{ bot.name }}</p>
-          <p class="bot-strategy">{{ bot.strategy }}</p>
-          <p class="bot-trades">{{ s.day === 0 ? "Waiting for day 1" : describe(bot.lastTrades) }}</p>
+          <span class="bot-avatar" :style="{ '--c': colorOf(bot.name) }" aria-hidden="true">{{ bot.name[0] }}</span>
+          <div>
+            <p class="bot-name">{{ bot.name }}</p>
+            <p class="bot-strategy">{{ bot.strategy }}</p>
+            <p class="bot-trades">{{ s.day === 0 ? "Waiting for day 1" : describe(bot.lastTrades) }}</p>
+          </div>
         </li>
       </ul>
     </section>
@@ -318,9 +493,10 @@
 
   <!-- ===================== All-time top 10 ===================== -->
   <script type="text/x-template" id="all-time-tpl">
-    <section class="plain alltime-panel" aria-labelledby="alltime-title" v-if="s">
-      <h2 id="alltime-title">All-time top 10</h2>
-      <p class="note">Finished games, saved in scores.txt by the C server.</p>
+    <section class="card alltime-panel" aria-labelledby="alltime-title" v-if="s">
+      <div class="card-head">
+        <div><h2 id="alltime-title">All-time top 10</h2><p class="note">Finished games, saved in scores.txt by the C server</p></div>
+      </div>
       <ol class="alltime">
         <li v-for="(e, i) in s.allTime" :key="i" :class="{ you: s.resultSaved && s.yourPlace === i + 1 }">
           <span class="board-rank">{{ i + 1 }}</span>
@@ -337,12 +513,13 @@
   <script type="text/x-template" id="start-dialog-tpl">
     <dialog ref="dlg" class="start-dialog" @cancel="onCancel">
       <form class="dialog-body" novalidate @submit.prevent="start">
-        <h2>{{ resumable ? "New game" : "Welcome to Trading Arena" }}</h2>
-        <p class="lead">You have 10,000.00 and 30 days. Try to beat three computer traders and the market.</p>
+        <span class="brand-mark big" aria-hidden="true">TA</span>
+        <h2>{{ resumable ? "Start a new game" : "Welcome to Trading Arena" }}</h2>
+        <p class="lead">You have 10,000.00 and 30 days. Beat three computer traders and the market.</p>
         <ol class="how-to">
-          <li>Pick a stock, then buy or sell. Every trade costs a 0.15% fee.</li>
-          <li>Press Next day (or N). Prices move with the market, company news and luck.</li>
-          <li>After day 30, see how you did against the bots, the market and simply keeping your cash.</li>
+          <li><b>Pick a stock</b><span>Buy or sell it. Every trade costs a 0.15% fee.</span></li>
+          <li><b>Press Next day</b><span>Prices move with the market, company news and luck.</span></li>
+          <li><b>Finish day 30</b><span>See how you did against the bots and the market.</span></li>
         </ol>
         <div class="field">
           <label for="name-input">Your name</label>
@@ -365,15 +542,16 @@
 
   <!-- ===================== Results ===================== -->
   <script type="text/x-template" id="results-dialog-tpl">
-    <dialog ref="dlg">
+    <dialog ref="dlg" class="results-dialog">
       <div class="dialog-body" v-if="s && s.gameOver">
+        <p class="kicker">Game over · Day {{ s.numDays }}</p>
         <h2>{{ title }}</h2>
         <p class="note">{{ s.you.netWorth < s.startCash ? "Markets are risky. That's the point." : "Was it skill or luck? Try another seed." }}</p>
         <p class="saved-note" v-if="savedNote">{{ savedNote }}</p>
         <ol class="board final-board">
           <li v-for="(p, rank) in s.leaderboard" :key="rank" :class="{ you: p.isYou }">
             <span class="board-rank">{{ rank + 1 }}</span>
-            <span>{{ p.name }}</span>
+            <span class="board-name">{{ p.name }}</span>
             <span class="board-worth">{{ money(p.netWorth) }}</span>
             <span class="board-pct"><change-text :bp="changeBp(s.startCash, p.netWorth)"></change-text></span>
           </li>
