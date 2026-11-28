@@ -30,10 +30,10 @@ const changeBp = (from, to) => (from > 0 ? Math.trunc(((to - from) * 10000) / fr
 const direction = (n) => (n > 0 ? "up" : n < 0 ? "down" : "flat");
 
 /* One color per player, in race order (0 = you, then the three bots). Used in charts, dots and avatars. */
-const PLAYER_COLORS = ["#a78bfa", "#60a5fa", "#f5c66b", "#f472b6"];
+const PLAYER_COLORS = ["#7c3aed", "#2563eb", "#d97706", "#db2777"];
 /* One color per stock, in market order, for the allocation donut. */
-const STOCK_COLORS = ["#f5c66b", "#60a5fa", "#fb923c", "#34d399", "#f472b6"];
-const CASH_COLOR = "#4b5578";
+const STOCK_COLORS = ["#d97706", "#2563eb", "#ea580c", "#059669", "#db2777"];
+const CASH_COLOR = "#cbd5e1";
 function colorOf(name) {
   const race = store.state ? store.state.race : [];
   const i = race.findIndex((r) => r.name === name);
