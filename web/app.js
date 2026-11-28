@@ -896,10 +896,6 @@ const App = component("app-tpl", {
       return { line, area: line + ` L${x(30)} 224 L${x(0)} 224 Z`, last: h[30], bp: changeBp(h[0], h[30]),
                events: SEED1.mangoEvents.map((e, k) => ({ ...e, x: x(e.day), y: 36 + k * 16 })) };
     })();
-    const miniRace = RACE_REPLAY.players.map((p) => {
-      const all = RACE_REPLAY.players.flatMap((q) => q.worth), lo = Math.min(...all), hi = Math.max(...all);
-      return { d: pathFrom(p.worth.map((v, d) => [8 + (d / 30) * 224, 12 + ((hi - v) / (hi - lo)) * 96])) };
-    }).reverse();
     /* Banner number: the player's own game when there is one, else the starting cash. Never invented. */
     const started = computed(() => !!s.value && (s.value.day > 0 || s.value.trades.length > 0));
     const bannerWorth = computed(() => (started.value ? s.value.you.netWorth : (s.value ? s.value.startCash : 1000000)));
@@ -1041,7 +1037,7 @@ const App = component("app-tpl", {
     return { start, results, dayText, meterWidth, indexBp, ringPct, initials, greeting, tickerLoop,
              navOpen, activeSection, theme, toggleTheme, navGame, navPortfolio, openStart, openResults, nextDay, reload,
              landingMode, playLabel, playMain, playNew, playResults, playSeed, goHome,
-             seedStocks, seedMango, miniRace, bannerWorth, bannerLabel, bannerNote, bannerSpark };
+             seedStocks, seedMango, bannerWorth, bannerLabel, bannerNote, bannerSpark };
   },
 });
 
