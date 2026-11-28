@@ -1325,3 +1325,42 @@ body { background: var(--bg); }
   .lx-footer { grid-template-columns: 1fr 1fr; margin: 0 -16px; padding: 40px 20px 28px; }
   .lx-footer-brand { grid-column: 1 / -1; }
 }
+
+/* ---------- Full-screen landing ----------
+   The landing page fills the whole window: no outer frame or rounded page, the lime
+   hero runs edge to edge and fills the first screen under the nav. Text and cards
+   stay in a centred column (--gutter) so lines do not get too long on wide screens. */
+.lx { --gutter: max(56px, calc((100vw - 1168px) / 2)); padding: 0; background: var(--bg); }
+.lx-page { max-width: none; border-radius: 0; overflow: visible; padding: 0 var(--gutter); }
+.lx-nav { position: sticky; top: 0; z-index: 5; margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); background: var(--bg); }
+.lx-hero {
+  margin: 0 calc(-1 * var(--gutter)) 112px; padding: 56px var(--gutter);
+  border-radius: 0; min-height: calc(100vh - 88px); min-height: calc(100svh - 88px);
+  align-items: center;
+}
+.lx-hero-text { padding-bottom: 0; }
+.lx-hero-art { margin-bottom: 0; }
+.lx-footer { margin: 0 calc(-1 * var(--gutter)); padding-left: var(--gutter); padding-right: var(--gutter); }
+
+@media (max-width: 1023px) {
+  .lx { --gutter: 32px; }
+  .lx-page { padding: 0 var(--gutter); border-radius: 0; }
+  .lx-hero { padding: 48px var(--gutter); min-height: 0; }
+}
+@media (max-width: 639px) {
+  .lx { --gutter: 16px; padding: 0; }
+  .lx-page { border-radius: 0; }
+  .lx-hero { padding: 36px 20px 40px; margin-bottom: 72px; border-radius: 0; }
+  .lx-nav { height: 68px; }
+  .lx-footer { padding-left: 20px; padding-right: 20px; }
+}
+/* The "How C is used" table is wider than a phone: it scrolls sideways inside its box,
+   so the page itself never scrolls sideways and no column is cut off. */
+.lx .l-table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.lx-section, .lx-head { min-width: 0; }
+/* Decorative shapes (like the lime circle) are trimmed at the window edge, as the old
+   rounded frame did. clip, not hidden, so the sticky nav keeps working. */
+.lx-page { overflow-x: clip; }
+.lx .table-view, .lx .table-scroll { max-width: 100%; }
+.lx .table-scroll { overflow-x: auto; }
+.lx-race-card, .live-race { min-width: 0; }
