@@ -116,7 +116,9 @@ const store = reactive({
   offline: false,    /* true when the server can't be reached */
   tradeMsg: null,    /* { ok, text } after a trade */
   recap: null,       /* what happened on the day you just finished */
+  view: (() => { try { return sessionStorage.getItem("arena-view") === "game" ? "game" : "landing"; } catch (e) { return "landing"; } })(),
 });
+const setView = (v) => { store.view = v; try { if (v === "game") sessionStorage.setItem("arena-view", "game"); else sessionStorage.removeItem("arena-view"); } catch (e) { /* ignore */ } };
 
 async function callServer(path, method = "POST") {
   if (store.busy) return null;
@@ -551,6 +553,7 @@ const BotsList = component("bots-list-tpl", {
 const AllTime = component("all-time-tpl");
 
 /* ---------- Dialogs: start a game, see the results ---------- */
+let goHomeHook = () => {};
 
 const StartDialog = component("start-dialog-tpl", {
   setup(props, { expose }) {
@@ -585,8 +588,9 @@ const StartDialog = component("start-dialog-tpl", {
         close();
       }
     }
+    const backHome = () => { close(); goHomeHook(); };
     expose({ open });
-    return { dlg, name, seed, resumable, seedError, open, close, onCancel, start };
+    return { dlg, name, seed, resumable, seedError, open, close, onCancel, start, backHome };
   },
 });
 
@@ -683,7 +687,7 @@ const App = component("app-tpl", {
       theme.value = theme.value === "dark" ? "light" : "dark";
       root.dataset.theme = theme.value;
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.content = theme.value === "dark" ? "#0b0e1a" : "#f5f6fa";
+      if (meta) meta.content = theme.value === "dark" ? "#0b0b0c" : "#ffffff";
       try { localStorage.setItem("arena-theme", theme.value); } catch (e) { /* ignore */ }
     }
     const activeSection = ref("dashboard");
@@ -701,6 +705,7 @@ const App = component("app-tpl", {
       { id: "top10", label: "All-time top 10", icon: ICONS.trophy },
     ]);
     let spy = null;
+    let enteredWhileLoading = false;
     function watchSections() {
       if (spy || !("IntersectionObserver" in window)) return;
       spy = new IntersectionObserver((entries) => {
@@ -709,6 +714,37 @@ const App = component("app-tpl", {
       ["dashboard", "market", "trade", "race", "trades", "holdings", "bots", "top10"]
         .forEach((id) => { const el = document.getElementById(id); if (el) spy.observe(el); });
     }
+
+    const landingMode = computed(() => {
+      if (!s.value) return store.offline ? "offline" : "loading";
+      if (s.value.gameOver) return "finished";
+      return s.value.day > 0 || s.value.trades.length > 0 ? "continue" : "new";
+    });
+    const playLabel = computed(() => ({ continue: "Continue game", finished: "Play again" })[landingMode.value] || "Play");
+    const focusDash = () => nextTick(() => { const h = document.getElementById("dash-title"); if (h) h.focus({ preventScroll: true }); });
+    function enterGame(then) {
+      setView("game");
+      window.scrollTo(0, 0);
+      nextTick(() => { watchSections(); then(); });
+    }
+    const playMain = () => {
+      const mode = landingMode.value;
+      if (mode === "loading") enteredWhileLoading = true;
+      enterGame(() => {
+        if (mode === "continue" || mode === "offline" || mode === "loading") focusDash();
+        else openStart();
+      });
+    };
+    const playNew = () => enterGame(openStart);
+    const playResults = () => enterGame(openResults);
+    function goHome() {
+      navOpen.value = false;
+      setView("landing");
+      if (spy) { spy.disconnect(); spy = null; }
+      window.scrollTo(0, 0);
+      nextTick(() => { const h = document.getElementById("landing-title"); if (h) h.focus({ preventScroll: true }); });
+    }
+    goHomeHook = goHome;
 
     const openStart = () => start.value.open();
     const openResults = () => results.value.open();
@@ -735,7 +771,7 @@ const App = component("app-tpl", {
 
     /* Keyboard: N = next day, 1-5 = pick a stock (not while typing or in a dialog). */
     function onKey(event) {
-      if (event.target.closest("input, dialog") || event.metaKey || event.ctrlKey || event.altKey || !s.value) return;
+      if (store.view !== "game" || event.target.closest("input, dialog") || event.metaKey || event.ctrlKey || event.altKey || !s.value) return;
       if (event.key === "n" || event.key === "N") nextDay();
       else if (event.key >= "1" && event.key <= String(s.value.stocks.length)) selectStock(Number(event.key) - 1);
     }
@@ -743,7 +779,9 @@ const App = component("app-tpl", {
     onMounted(async () => {
       document.addEventListener("keydown", onKey);
       await reload();
+      if (store.view !== "game") return;
       nextTick(watchSections);
+      if (enteredWhileLoading) return;
       /* A fresh game nobody has touched yet: start with the welcome screen. */
       if (s.value && s.value.day === 0 && s.value.trades.length === 0) openStart();
       else if (s.value && s.value.gameOver) openResults();
@@ -751,7 +789,8 @@ const App = component("app-tpl", {
     onBeforeUnmount(() => { document.removeEventListener("keydown", onKey); if (spy) spy.disconnect(); });
 
     return { start, results, dayText, meterWidth, indexBp, ringPct, initials, greeting, tickerLoop,
-             navOpen, activeSection, theme, toggleTheme, navGame, navPortfolio, openStart, openResults, nextDay, reload };
+             navOpen, activeSection, theme, toggleTheme, navGame, navPortfolio, openStart, openResults, nextDay, reload,
+             landingMode, playLabel, playMain, playNew, playResults, goHome };
   },
 });
 

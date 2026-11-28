@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Stock Trading Arena is a CPE101 project in C. Trade made-up stocks for 30 days against three computer traders.">
-  <meta name="theme-color" content="#f5f6fa">
+  <meta name="theme-color" content="#ffffff">
   <title>Trading Arena</title>
   <script>
     /* Pick the saved theme before the page draws, so it never flashes the wrong colors. */
-    try { if (localStorage.getItem("arena-theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
+    try { if (localStorage.getItem("arena-theme") === "dark") { document.documentElement.dataset.theme = "dark"; document.querySelector('meta[name="theme-color"]').content = "#0b0b0c"; } } catch (e) {}
   </script>
   <!-- Fonts load from Google Fonts when online; without internet the page falls back to system fonts. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,19 +23,132 @@
     Each <script type="text/x-template"> below is one piece of the page (a Vue component);
     app.js gives each one its data and behavior.
   -->
-  <a class="skip-link" href="#main">Skip to the game</a>
+  <a class="skip-link" href="#main">Skip to main content</a>
   <div id="app" v-cloak></div>
 
   <!-- ===================== The whole page ===================== -->
   <script type="text/x-template" id="app-tpl">
-    <div class="shell" :class="{ 'nav-open': navOpen }">
+    <div class="landing" v-if="store.view === 'landing'">
+      <div class="l-wrap">
+        <header class="l-header">
+          <a class="l-brand" href="#landing-title" aria-label="Trading Arena, home"><span class="brand-mark" aria-hidden="true">TA</span>Trading Arena</a>
+          <div class="l-actions">
+            <button class="icon-btn theme-btn" type="button" @click="toggleTheme"
+                    :aria-label="theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+                    :title="theme === 'dark' ? 'Light theme' : 'Dark theme'">
+              <svg v-if="theme === 'dark'" class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
+              <svg v-else class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg>
+            </button>
+            <button class="btn btn-primary btn-pill" type="button" @click="playMain">{{ playLabel }}</button>
+          </div>
+        </header>
+
+        <main id="main">
+          <section class="l-hero" aria-labelledby="landing-title">
+            <p class="l-kicker">A CPE101 project in C</p>
+            <h1 class="l-title" id="landing-title" tabindex="-1">
+              <span class="line"><span>Thirty days.</span></span>
+              <span class="line"><span>Three bots.</span></span>
+              <span class="line"><span class="accent">One market.</span></span>
+            </h1>
+            <p class="l-lead">You start with 10,000.00 in made-up money. Trade five made-up stocks for 30 days against three computer traders. Then see if you beat them and the market.</p>
+            <div class="l-cta">
+              <button class="btn btn-primary btn-pill btn-pill-lg" type="button" @click="playMain">{{ playLabel }}</button>
+              <button v-if="landingMode === 'continue'" class="btn btn-ghost btn-pill-lg" type="button" @click="playNew">New game</button>
+              <button v-if="landingMode === 'finished'" class="btn btn-ghost btn-pill-lg" type="button" @click="playResults">See results</button>
+              <a class="l-link" href="#how">How it works</a>
+            </div>
+            <p class="l-note" role="status" v-if="store.offline">The game server is not running. Start <code>./arena-server</code> in the trading-arena folder.<button class="btn btn-ghost" type="button" @click="reload">Try again</button></p>
+            <div class="l-facts">
+              <div><b>10,000.00</b><span>Starting cash</span></div>
+              <div><b>30</b><span>Trading days</span></div>
+              <div><b>3</b><span>Computer traders</span></div>
+              <div><b>0.15%</b><span>Fee per trade</span></div>
+            </div>
+          </section>
+
+          <section class="l-section" id="how" aria-labelledby="how-title">
+            <div class="l-head">
+              <div><p class="l-kicker">How it works</p><h2 class="l-h2" id="how-title">Four steps to <span class="accent">day&nbsp;30.</span></h2></div>
+              <p class="l-side">One click on Next day moves the market one day. The game ends after day 30.</p>
+            </div>
+            <ol class="l-steps">
+              <li class="l-step"><span class="l-step-num" aria-hidden="true">01</span><p class="l-kicker">Step 01</p><h3>Pick a stock</h3><p>Five made-up companies, from calm rice farming to wild crypto. Each one moves in its own way.</p></li>
+              <li class="l-step"><span class="l-step-num" aria-hidden="true">02</span><p class="l-kicker">Step 02</p><h3>Buy or sell</h3><p>Choose how many shares. Every trade costs a 0.15% fee, so trading often adds up.</p></li>
+              <li class="l-step"><span class="l-step-num" aria-hidden="true">03</span><p class="l-kicker">Step 03</p><h3>Press Next day</h3><p>Prices move with the whole market, company news and luck. Some days the market crashes or rallies.</p></li>
+              <li class="l-step"><span class="l-step-num" aria-hidden="true">04</span><p class="l-kicker">Step 04</p><h3>See how you did</h3><p>After day 30, compare your money with the three bots, the market and simply keeping your cash.</p></li>
+            </ol>
+          </section>
+
+          <section class="l-band" aria-labelledby="why-title">
+            <div>
+              <p class="l-kicker">Why we built it</p>
+              <h2 class="l-h2" id="why-title">Feel the risk <span class="accent">before it is real.</span></h2>
+              <p>Trading apps are a few taps away, and many young people try them. Some lose real money before they ever feel the risk. Trading Arena lets you feel it first, with made-up money. Nothing you lose here is real.</p>
+            </div>
+            <ul class="l-points">
+              <li><i>01</i><b>No real money</b><span>Every stock and all the cash are made up.</span></li>
+              <li><i>02</i><b>Real market moves</b><span>Crashes, rallies, news and fees, like the real thing.</span></li>
+              <li><i>03</i><b>Same seed, same game</b><span>Share a seed number and compare with friends.</span></li>
+            </ul>
+          </section>
+
+          <section class="l-section" id="in-c" aria-labelledby="c-title">
+            <div class="l-head">
+              <div><p class="l-kicker">Under the hood</p><h2 class="l-h2" id="c-title">Written in <span class="accent">C</span></h2></div>
+              <p class="l-side">The whole game runs in C. This page only shows it and sends your clicks.</p>
+            </div>
+            <div class="l-table-wrap">
+              <table class="l-table">
+                <thead><tr><th scope="col">Idea</th><th scope="col">How the game uses it</th><th scope="col">Where</th></tr></thead>
+                <tbody>
+                  <tr><td>Modules</td><td>Eight modules, each with its own header file. Each one does one job.</td><td><span class="l-chip">rng</span><span class="l-chip">market</span><span class="l-chip">portfolio</span><span class="l-chip">bots</span><span class="l-chip">game</span><span class="l-chip">display</span><span class="l-chip">input</span><span class="l-chip">scores</span></td></tr>
+                  <tr><td>Money in cents</td><td>Money values use <code>long</code> integers in cents, so <code>5000</code> means 50.00. The game avoids floating-point money calculations, so amounts do not accumulate rounding errors.</td><td><span class="l-chip">portfolio.h</span><span class="l-chip">market.h</span></td></tr>
+                  <tr><td>Structs and fixed arrays</td><td>Stock, Market, Portfolio, Bot, Trade, Game and ScoreEntry are structs. Every list is a fixed-size array. There is no <code>malloc</code>.</td><td><span class="l-chip">game.h</span><span class="l-chip">market.h</span></td></tr>
+                  <tr><td>Our own random numbers</td><td>A linear congruential generator instead of <code>rand()</code>. The same seed always gives the same prices, news and bot trades.</td><td><span class="l-chip">rng.c</span></td></tr>
+                  <tr><td>Safe input</td><td>Numbers are read with <code>strtol</code> and checked for range and extra characters, so <code>12abc</code> is rejected.</td><td><span class="l-chip">input.c</span></td></tr>
+                  <tr><td>Unit tests</td><td>8 test programs with 253 <code>assert</code> checks. <code>make test</code> builds and runs them all.</td><td><span class="l-chip">tests/</span><span class="l-chip">make test</span></td></tr>
+                  <tr><td>Strict compiler</td><td>Built with <code>gcc -std=c99 -Wall -Wextra -Werror</code>, so any warning stops the build.</td><td><span class="l-chip">Makefile</span></td></tr>
+                  <tr><td>A web server in C</td><td><code>server.c</code> opens a socket, serves this page and answers a small JSON API. A terminal version shares the same game code.</td><td><span class="l-chip">server.c</span><span class="l-chip">main.c</span></td></tr>
+                  <tr><td>Saved scores</td><td>The all-time top 10 is saved to <code>scores.txt</code> and read back with <code>fgets</code> and <code>sscanf</code>.</td><td><span class="l-chip">scores.c</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="l-section" id="rivals" aria-labelledby="bots-landing-title">
+            <div class="l-head">
+              <div><p class="l-kicker">Your rivals</p><h2 class="l-h2" id="bots-landing-title">Three bots. <span class="accent">Three&nbsp;habits.</span></h2></div>
+              <p class="l-side">Each bot follows one simple rule, written in bots.c. None of them can see the future.</p>
+            </div>
+            <ul class="l-bots">
+              <li class="l-bot" style="--c: var(--p1)"><div class="l-bot-top"><span class="l-bot-mark" aria-hidden="true">K</span><h3>Careful Kim</h3></div><p class="l-bot-rule">Buys dips below the average, sells at +10% or -8%.</p><p>She buys a stock when its price falls to 95% of its average so far, using 20% of her cash. She sells all of it once it is up 10% or down 8% from what she paid.</p></li>
+              <li class="l-bot" style="--c: var(--p2)"><div class="l-bot-top"><span class="l-bot-mark" aria-hidden="true">T</span><h3>Trend Tom</h3></div><p class="l-bot-rule">Buys after two up days, sells on the first down day.</p><p>He buys a stock after it rises two days in a row, using 25% of his cash. He sells all of it on the first day it falls.</p></li>
+              <li class="l-bot" style="--c: var(--p3)"><div class="l-bot-top"><span class="l-bot-mark" aria-hidden="true">R</span><h3>Random Rita</h3></div><p class="l-bot-rule">Trades small random amounts.</p><p>Each day she does nothing, buys 1 to 10 shares of a random stock, or sells a random amount of one she owns.</p></li>
+            </ul>
+          </section>
+
+          <section class="l-final" aria-labelledby="final-title">
+            <h2 class="l-h2" id="final-title">Ready for day 1?</h2>
+            <button class="btn btn-primary btn-pill btn-pill-lg" type="button" @click="playMain">{{ playLabel }}</button>
+          </section>
+        </main>
+
+        <footer class="l-footer">
+          <p>Trading Arena is a CPE101 project. The game runs in C.</p>
+          <p>The stocks are made up. No real money is involved. This is not financial advice.</p>
+        </footer>
+      </div>
+    </div>
+
+    <div class="shell" v-else :class="{ 'nav-open': navOpen }">
 
       <!-- ---------- Sidebar ---------- -->
       <aside class="sidebar" aria-label="Sections">
-        <div class="brand">
+        <button class="brand" type="button" @click="goHome" aria-label="Trading Arena, back to the home page">
           <span class="brand-mark" aria-hidden="true">TA</span>
           <span class="brand-text"><b>Trading Arena</b><small>CPE101 Market Game</small></span>
-        </div>
+        </button>
 
         <nav class="nav">
           <p class="nav-group">Game</p>
@@ -112,7 +225,7 @@
         <main class="content" id="main" :aria-busy="store.busy ? 'true' : 'false'">
           <div class="page-head" id="dashboard">
             <div>
-              <h1>Dashboard</h1>
+              <h1 id="dash-title" tabindex="-1">Dashboard</h1>
               <p class="lead">{{ greeting }}</p>
             </div>
           </div>
@@ -544,6 +657,7 @@
         </div>
         <div class="dialog-buttons">
           <button v-if="resumable" class="btn btn-ghost" type="button" @click="close">Back to my game</button>
+          <button v-else class="btn btn-ghost" type="button" @click="backHome">Back to home</button>
           <button class="btn btn-primary" type="submit">Start trading</button>
         </div>
       </form>
