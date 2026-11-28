@@ -738,6 +738,7 @@ const StartDialog = component("start-dialog-tpl", {
     const dlg = ref(null);
     const name = ref(savedName());
     const seed = ref("");
+    let presetSeed = false;
     /* You can go back to the current game once it has started (a day passed or a trade made). */
     const resumable = computed(() => !!store.state && (store.state.day > 0 || store.state.trades.length > 0));
     const seedError = computed(() => {
@@ -746,7 +747,17 @@ const StartDialog = component("start-dialog-tpl", {
         ? "" : "Use a whole number, or leave it empty for a random game.";
     });
 
-    const open = (opts = {}) => { if (opts.seed) seed.value = String(opts.seed); if (!dlg.value.open) dlg.value.showModal(); };
+    const open = (opts = {}) => {
+      if (dlg.value.open) return;
+      seed.value = opts.seed == null ? "" : String(opts.seed);
+      presetSeed = opts.seed != null;
+      dlg.value.showModal();
+    };
+    const seedWasEdited = () => { presetSeed = false; };
+    const onClose = () => {
+      if (presetSeed) seed.value = "";
+      presetSeed = false;
+    };
     const close = () => dlg.value.close();
     /* Starting over throws away a game in progress, so say so. */
     const endsGame = computed(() => resumable.value && !store.state.gameOver);
@@ -770,7 +781,7 @@ const StartDialog = component("start-dialog-tpl", {
     }
     const backHome = () => { close(); goHomeHook(); };
     expose({ open });
-    return { dlg, name, seed, resumable, endsGame, seedError, open, close, onCancel, start, backHome };
+    return { dlg, name, seed, resumable, endsGame, seedError, open, close, onCancel, onClose, seedWasEdited, start, backHome };
   },
 });
 

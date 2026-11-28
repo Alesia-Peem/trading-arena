@@ -672,7 +672,7 @@
 
   <!-- ===================== Start a game ===================== -->
   <script type="text/x-template" id="start-dialog-tpl">
-    <dialog ref="dlg" class="start-dialog" @cancel="onCancel">
+    <dialog ref="dlg" class="start-dialog" @cancel="onCancel" @close="onClose">
       <form class="dialog-body" novalidate @submit.prevent="start">
         <span class="brand-mark big" aria-hidden="true">TA</span>
         <h2>{{ resumable ? "Start a new game" : "Welcome to Trading Arena" }}</h2>
@@ -690,7 +690,7 @@
         </div>
         <div class="field">
           <label for="seed-input">Seed (optional)</label>
-          <input id="seed-input" v-model.trim="seed" type="text" inputmode="numeric" placeholder="Random" :aria-invalid="String(!!seedError)">
+          <input id="seed-input" v-model.trim="seed" @input="seedWasEdited" type="text" inputmode="numeric" placeholder="Random" :aria-invalid="String(!!seedError)">
           <p class="helper">The same seed always gives the same prices and news. Seed 1 has a market crash on day 6.</p>
           <p class="field-error" v-if="seedError">{{ seedError }}</p>
         </div>
