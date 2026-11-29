@@ -749,6 +749,14 @@ dialog::backdrop { background: rgb(var(--shade-rgb) / 0.35); backdrop-filter: bl
 .lesson-table tr + tr th, .lesson-table tr + tr td { border-top: 1px solid var(--line); }
 .lesson-verdict { font-size: 13.5px; color: var(--text-2); }
 
+.performance-summary { display: grid; gap: 12px; }
+.performance-metrics { display: grid; gap: 10px; margin: 0; }
+.performance-metrics > div { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2); }
+.performance-metrics dt { color: var(--text-2); font-size: 13px; }
+.performance-metrics dd { margin: 5px 0; font: 600 24px var(--display); }
+.performance-metrics dd.note { color: var(--text-2); font: 400 13px var(--font); line-height: 1.5; }
+.history-notice { padding: 12px 14px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel-2); color: var(--text-2); font-size: 13px; line-height: 1.5; }
+
 /* ---------- Motion for things that appear ---------- */
 
 .pop-enter-active { transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2); }

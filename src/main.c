@@ -108,9 +108,11 @@ static int do_buy(Game *g) {
         case TRADE_OK:
             format_money(you->fees_paid - fees_before, fee, sizeof fee);
             printf("Bought %ld %s (fee %s).\n", qty, symbol, fee);
+            print_trade_history_notice(g);
             break;
         case TRADE_NO_CASH:   printf("Not enough cash for that order.\n");    break;
         case TRADE_BAD_INPUT: printf("Invalid order.\n");                     break;
+        case TRADE_GAME_OVER: printf("The game is over.\n");                  break;
         default:              printf("Trade failed.\n");                      break;
     }
     return 1;
@@ -144,9 +146,11 @@ static int do_sell(Game *g) {
         case TRADE_OK:
             format_money(you->fees_paid - fees_before, fee, sizeof fee);
             printf("Sold %ld %s (fee %s).\n", qty, symbol, fee);
+            print_trade_history_notice(g);
             break;
         case TRADE_NO_SHARES: printf("You don't own that many shares.\n");    break;
         case TRADE_BAD_INPUT: printf("Invalid order.\n");                     break;
+        case TRADE_GAME_OVER: printf("The game is over.\n");                  break;
         default:              printf("Trade failed.\n");                      break;
     }
     return 1;
@@ -304,6 +308,7 @@ int main(int argc, char **argv) {
 
     show_final_standings(&game);
     print_lesson(&game.market, &game.you);
+    print_performance(&game);
     save_result(&game, board, &board_count);
     return 0;
 }

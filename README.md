@@ -20,6 +20,11 @@ The browser version shows everything above, plus:
 - **Your trades:** every buy and sell with its price and fee, and B / S marks on the price chart
 - **Profit/loss per holding:** the average price you paid and how much you're up or down
 - **Your name and the all-time top 10:** finished games are saved to `scores.txt` by the C server
+- **Performance explained:** largest observed peak-to-later-value fall (drawdown), total fees, and the difference from keeping your starting cash, calculated in C and also printed in the terminal.
+
+The drawdown uses starting/daily net-worth snapshots plus the current value. It is not an intraday price record. Percentages truncate to 0.01%; the first pair wins ties at that precision. Fees are already included in net worth.
+
+The trade list keeps the **latest 200 trades**. If older entries are removed, the page and terminal say how many are omitted. Those older trades no longer have chart marks, but balances, total fees and performance still include their effects. The C game functions reject buying and selling once day 30 is reached.
 
 ## Build and play
 
@@ -37,6 +42,12 @@ There is also a browser version, built from the same C game code. It needs macOS
 ```bash
 make web        # build and start the server, then open http://localhost:8080
 ```
+
+## Putting it online
+
+The `Dockerfile` runs the web server on a host that supports Docker. It sets `ARENA_PUBLIC=1`; without that variable the server only accepts connections from your own computer.
+
+This is a class demo, not a multi-user site: **every visitor shares one game**, and names saved to the top 10 are visible to everyone. On hosts with temporary disks, `scores.txt` is lost when the server restarts.
 
 ## Code layout
 

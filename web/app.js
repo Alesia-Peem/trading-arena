@@ -834,10 +834,26 @@ const ResultsDialog = component("results-dialog-tpl", {
       const s = store.state;
       const gap = changeBp(s.startCash, s.you.netWorth) - changeBp(s.indexStart, s.index);
       const points = MONEY.format(Math.abs(gap) / 100);
-      return (gap >= 0
-        ? "You beat the market by " + points + " points."
-        : "The market beat you by " + points + " points. Most real traders don't beat it either.") +
-        " You paid " + money(s.you.feesPaid) + " in fees.";
+      if (gap === 0) return "You matched the market at 0.01% precision in this simulation.";
+      return gap > 0
+        ? "You beat the market by " + points + " percentage points in this simulation."
+        : "The market beat you by " + points + " percentage points in this simulation.";
+    });
+    const drawdownText = computed(() => {
+      const p = store.state.performance;
+      if (p.maxDrawdownBp === 0 && p.peakWorth > p.troughWorth) return "Less than 0.01%";
+      return MONEY.format(p.maxDrawdownBp / 100) + "%";
+    });
+    const drawdownNote = computed(() => {
+      const p = store.state.performance;
+      if (p.peakWorth === p.troughWorth) return "No fall in the recorded values.";
+      return "Day " + p.peakDay + " (" + money(p.peakWorth) + ") to day " + p.troughDay + " (" + money(p.troughWorth) + ").";
+    });
+    const cashNote = computed(() => {
+      const delta = store.state.performance.cashDifference;
+      return delta > 0 ? "Finished above keeping your starting cash."
+        : delta < 0 ? "Finished below keeping your starting cash."
+        : "Finished with the same value as keeping cash.";
     });
 
     const racePlayers = computed(() => store.state.race.map((r) => ({ name: r.name, short: r.isYou ? r.name : r.name.split(" ").pop(), isYou: r.isYou, worth: r.worth })));
@@ -853,7 +869,7 @@ const ResultsDialog = component("results-dialog-tpl", {
     }
     const newGame = () => { close(); emit("new-game"); };
     expose({ open });
-    return { dlg, title, savedNote, lessonRows, verdict, racePlayers, open, close, replay, newGame };
+    return { dlg, title, savedNote, lessonRows, verdict, drawdownText, drawdownNote, cashNote, racePlayers, open, close, replay, newGame };
   },
 });
 

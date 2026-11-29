@@ -428,11 +428,51 @@ void print_lesson(const Market *m, const Portfolio *you) {
     /* The gap in percentage points, shown without a sign: "by 3.20 points". */
     long gap = change_bp(START_CASH, you_now) - change_bp(INDEX_START, m->index);
     long size = gap < 0 ? -gap : gap;
-    if (gap >= 0) {
+    if (gap == 0) {
+        printf("You matched the market at 0.01%% precision. Try another seed.\n");
+    } else if (gap > 0) {
         printf("You beat the market by %ld.%02ld points. Skill, or luck? Try another seed.\n",
                size / 100, size % 100);
     } else {
-        printf("The market beat you by %ld.%02ld points. Most real traders don't beat it either.\n",
+        printf("The market beat you by %ld.%02ld points in this simulation.\n",
                size / 100, size % 100);
     }
+    printf("The best-stock comparison uses hindsight. The index comparison has no fees.\n");
+    printf("Holding a stock includes its buy fee, but no final sale fee.\n");
+}
+
+void print_trade_history_notice(const Game *g) {
+    if (g->trades_omitted > 0) {
+        printf("History shows the latest %d trades; %lu older trades are omitted.\n",
+               MAX_TRADES, g->trades_omitted);
+        printf("Balances, total fees and performance still include every trade.\n");
+    }
+}
+
+void print_performance(const Game *g) {
+    Performance p = analyze_performance(g);
+    char fees[32], difference[32], peak[32], trough[32];
+    format_money(p.fees_paid, fees, sizeof fees);
+    format_money(p.cash_difference, difference, sizeof difference);
+    format_money(p.drawdown_peak_worth, peak, sizeof peak);
+    format_money(p.drawdown_trough_worth, trough, sizeof trough);
+
+    printf("\n=== Your performance ===\n");
+    printf("Total trading fees: %s (already included in your net worth).\n", fees);
+    printf("Difference from keeping cash: %s.\n", difference);
+    if (p.drawdown_peak_worth == p.drawdown_trough_worth) {
+        printf("Largest observed fall: 0.00%%. No fall in the recorded values.\n");
+    } else {
+        if (p.max_drawdown_bp == 0) {
+            printf("Largest observed fall: less than 0.01%%.\n");
+        } else {
+            printf("Largest observed fall: %ld.%02ld%%.\n",
+                   p.max_drawdown_bp / 100, p.max_drawdown_bp % 100);
+        }
+        printf("Day %d (%s) to day %d (%s).\n",
+               p.drawdown_peak_day, peak, p.drawdown_trough_day, trough);
+    }
+    printf("Drawdown compares each value with an earlier peak, not with starting cash.\n");
+    printf("Uses starting/daily snapshots and the current value, not every intraday trade.\n");
+    print_trade_history_notice(g);
 }

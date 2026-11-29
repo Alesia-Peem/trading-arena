@@ -229,11 +229,11 @@
                 <thead><tr><th scope="col">Idea</th><th scope="col">How the game uses it</th><th scope="col">Where</th></tr></thead>
                 <tbody>
                   <tr><td>Modules</td><td>Eight modules, each with its own header file. Each one does one job.</td><td><span class="l-chip">rng</span><span class="l-chip">market</span><span class="l-chip">portfolio</span><span class="l-chip">bots</span><span class="l-chip">game</span><span class="l-chip">display</span><span class="l-chip">input</span><span class="l-chip">scores</span></td></tr>
-                  <tr><td>Money in cents</td><td>Money values use <code>long</code> integers in cents, so <code>5000</code> means 50.00. The game avoids floating-point money calculations, so amounts do not accumulate rounding errors.</td><td><span class="l-chip">portfolio.h</span><span class="l-chip">market.h</span></td></tr>
-                  <tr><td>Structs and fixed arrays</td><td>Stock, Market, Portfolio, Bot, Trade, Game and ScoreEntry are structs. Every list is a fixed-size array. There is no <code>malloc</code>.</td><td><span class="l-chip">game.h</span><span class="l-chip">market.h</span></td></tr>
+                  <tr><td>Money in cents</td><td>Money values use <code>long</code> integers in cents, so <code>5000</code> means 50.00. This avoids binary floating-point money errors. Integer division still rounds: fees round up and price updates truncate.</td><td><span class="l-chip">portfolio.h</span><span class="l-chip">market.h</span></td></tr>
+                  <tr><td>Structs and fixed arrays</td><td>Stock, Market, Portfolio, Bot, Trade, Game, Performance and ScoreEntry are structs. Every list is a fixed-size array. There is no <code>malloc</code>.</td><td><span class="l-chip">game.h</span><span class="l-chip">market.h</span></td></tr>
                   <tr><td>Our own random numbers</td><td>A linear congruential generator instead of <code>rand()</code>. The same seed always gives the same prices, news and bot trades.</td><td><span class="l-chip">rng.c</span></td></tr>
                   <tr><td>Safe input</td><td>Numbers are read with <code>strtol</code> and checked for range and extra characters, so <code>12abc</code> is rejected.</td><td><span class="l-chip">input.c</span></td></tr>
-                  <tr><td>Unit tests</td><td>8 test programs with 253 <code>assert</code> checks. <code>make test</code> builds and runs them all.</td><td><span class="l-chip">tests/</span><span class="l-chip">make test</span></td></tr>
+                  <tr><td>Unit tests</td><td>8 test programs check the game rules, including drawdown, completed-game trade rejection and history rollover. <code>make test</code> builds and runs them all.</td><td><span class="l-chip">tests/</span><span class="l-chip">make test</span></td></tr>
                   <tr><td>Strict compiler</td><td>Built with <code>gcc -std=c99 -Wall -Wextra -Werror</code>, so any warning stops the build.</td><td><span class="l-chip">Makefile</span></td></tr>
                   <tr><td>A web server in C</td><td><code>server.c</code> opens a socket, serves this page and answers a small JSON API. A terminal version shares the same game code.</td><td><span class="l-chip">server.c</span><span class="l-chip">main.c</span></td></tr>
                   <tr><td>Saved scores</td><td>The all-time top 10 is saved to <code>scores.txt</code> and read back with <code>fgets</code> and <code>sscanf</code>.</td><td><span class="l-chip">scores.c</span></td></tr>
@@ -752,9 +752,13 @@
   <script type="text/x-template" id="trades-list-tpl">
     <section class="card is-quiet trades-panel" aria-labelledby="trades-title" v-if="s">
       <div class="card-head">
-        <div><h2 id="trades-title">Your trades</h2><p class="note">Newest first. They also show on the chart.</p></div>
+        <div><h2 id="trades-title">Your trades</h2><p class="note">Newest first. Keeps the latest {{ s.tradeHistoryLimit }} trades and their chart marks.</p></div>
         <span class="count-pill">{{ s.trades.length }}</span>
       </div>
+      <p v-if="s.tradesOmitted > 0" class="history-notice" role="status">
+        Showing the latest {{ s.trades.length }} trades. {{ count(s.tradesOmitted) }} older trades are no longer listed or marked on the chart.
+        Balances, total fees and performance include every trade.
+      </p>
       <div class="table-scroll tall" v-if="s.trades.length">
         <table class="data-table">
           <thead><tr><th>Stock</th><th>Type</th><th class="r">Shares</th><th class="r">Price</th><th class="r">Fee</th><th class="r">Day</th></tr></thead>
@@ -850,7 +854,7 @@
       <div class="dialog-body" v-if="s && s.gameOver">
         <p class="kicker">Game over after day {{ s.numDays }}</p>
         <h2 tabindex="-1" autofocus>{{ title }}</h2>
-        <p class="note">{{ s.you.netWorth < s.startCash ? "You lost money. Real markets carry the same risk." : "Was it skill or luck? Try another seed." }}</p>
+        <p class="note">One simulated game shows what happened here. Try other seeds before comparing strategies.</p>
         <p class="saved-note" v-if="savedNote">{{ savedNote }}</p>
         <race-plot class="results-race" :players="racePlayers" :t="s.numDays" :num-days="s.numDays" :start-cash="s.startCash" :cells="3" compact
                    :label="'The race over all ' + s.numDays + ' days. ' + s.leaderboard[0].name + ' finished first.'"></race-plot>
@@ -862,6 +866,28 @@
             <span class="board-pct"><change-text :bp="changeBp(s.startCash, p.netWorth)"></change-text></span>
           </li>
         </ol>
+        <section class="performance-summary" aria-labelledby="performance-title">
+          <h3 id="performance-title">What shaped your result</h3>
+          <dl class="performance-metrics">
+            <div>
+              <dt>Largest observed fall</dt>
+              <dd>{{ drawdownText }}</dd>
+              <dd class="note">{{ drawdownNote }}</dd>
+            </div>
+            <div>
+              <dt>Total trading fees</dt>
+              <dd>{{ money(s.performance.feesPaid) }}</dd>
+              <dd class="note">Already included in your net worth, not an extra deduction.</dd>
+            </div>
+            <div>
+              <dt>Compared with keeping cash</dt>
+              <dd :class="direction(s.performance.cashDifference)">{{ signedMoney(s.performance.cashDifference) }}</dd>
+              <dd class="note">{{ cashNote }}</dd>
+            </div>
+          </dl>
+          <p class="note">The largest fall, or drawdown, compares a value with an earlier peak. It uses starting and daily snapshots plus the current value, not every intraday trade.</p>
+          <p class="history-notice" v-if="s.tradesOmitted > 0">The history keeps the latest {{ s.tradeHistoryLimit }} trades. {{ count(s.tradesOmitted) }} older trades are omitted; the figures above include every trade.</p>
+        </section>
         <div class="lesson">
           <h3>If you had...</h3>
           <table class="lesson-table">
@@ -872,6 +898,7 @@
             </tr>
           </table>
           <p class="lesson-verdict">{{ verdict }}</p>
+          <p class="note">The best stock is chosen in hindsight. The index comparison has no fees. Holding a stock includes its buy fee, but no final sale fee.</p>
         </div>
         <div class="dialog-buttons">
           <button class="btn btn-ghost" type="button" @click="close">Close</button>

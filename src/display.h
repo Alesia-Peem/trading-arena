@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include "market.h"
 #include "portfolio.h"
+#include "game.h"
 
 /* Everything that prints to the screen: tables, charts and the leaderboard. */
 
@@ -62,5 +63,9 @@ int worst_stock(const Market *m);
 /* The lesson: how you did against the market, against holding cash,
    and against buying the best stock on day 0 and holding it. */
 void print_lesson(const Market *m, const Portfolio *you);
+
+/* Explain the player's measured risk, fees and result against keeping cash. */
+void print_performance(const Game *g);
+void print_trade_history_notice(const Game *g);
 
 #endif

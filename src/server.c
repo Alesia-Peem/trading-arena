@@ -7,6 +7,9 @@
  * Run:   ./arena-server          then open http://localhost:8080
  *        ./arena-server 9000     use another port
  *
+ * On a web host: set ARENA_PUBLIC=1 to accept connections from other computers.
+ * The host's PORT variable is used when no port is typed.
+ *
  * What the browser can ask for:
  *   GET  /                      the web page   (web/index.html)
  *   GET  /style.css, /app.js    the page's style and code
@@ -19,8 +22,9 @@
  * Every /api answer has the same shape:
  *   { "ok": true/false, "message": "...", "state": { ...the whole game... } }
  *
- * Safety: the server only listens on 127.0.0.1 (this computer), and it only
- * serves the files listed in STATIC_FILES, so nobody can read other files.
+ * Safety: unless ARENA_PUBLIC=1, the server only listens on 127.0.0.1 (this
+ * computer). It only serves the files listed in STATIC_FILES, so nobody can read
+ * other files. There is ONE game: on a public host every visitor shares it.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -30,6 +34,7 @@
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -149,7 +154,8 @@ static void add_holdings_pl(Text *t, const Portfolio *p, const Market *m) {
 
 /* Your trades, oldest first. qty: + = bought, - = sold. */
 static void add_trades(Text *t, const Game *g) {
-    text_add(t, "\"trades\":[");
+    text_add(t, "\"tradeHistoryLimit\":%d,\"tradesOmitted\":%lu,\"trades\":[",
+             MAX_TRADES, g->trades_omitted);
     for (int i = 0; i < g->trade_count; i++) {
         const Trade *tr = &g->trades[i];
         text_add(t, "%s{\"day\":%d,\"stock\":%d,\"qty\":%ld,\"price\":%ld,\"fee\":%ld}",
@@ -246,6 +252,16 @@ static void add_lesson(Text *t, const Game *g) {
              (long)((long long)START_CASH * m->index / INDEX_START));
 }
 
+static void add_performance(Text *t, const Game *g) {
+    Performance p = analyze_performance(g);
+    text_add(t, "\"performance\":{\"netWorth\":%ld,\"feesPaid\":%ld,\"cashDifference\":%ld,"
+                "\"maxDrawdownBp\":%ld,\"peakWorth\":%ld,\"troughWorth\":%ld,"
+                "\"peakDay\":%d,\"troughDay\":%d}",
+             p.net_worth, p.fees_paid, p.cash_difference, p.max_drawdown_bp,
+             p.drawdown_peak_worth, p.drawdown_trough_worth,
+             p.drawdown_peak_day, p.drawdown_trough_day);
+}
+
 static void add_state(Text *t, const Game *g) {
     const Market *m = &g->market;
 
@@ -254,6 +270,8 @@ static void add_state(Text *t, const Game *g) {
     add_market(t, m);
     text_add(t, ",");
     add_lesson(t, g);
+    text_add(t, ",");
+    add_performance(t, g);
     text_add(t, ",");
     text_add(t, "\"news\":");
     text_add_json_string(t, m->news);
@@ -444,11 +462,6 @@ static void api_new(int client, const char *query) {
 }
 
 static void api_trade(int client, const char *query, int is_buy) {
-    if (game_is_over(&game)) {
-        send_api_answer(client, 0, "The game is over. Start a new one.");
-        return;
-    }
-
     long stock, qty;
     if (!query_number(query, "stock", 0, NUM_STOCKS - 1, &stock)
         || !query_number(query, "qty", 1, MAX_ORDER_QTY, &qty)) {
@@ -476,6 +489,9 @@ static void api_trade(int client, const char *query, int is_buy) {
             break;
         case TRADE_NO_SHARES:
             snprintf(message, sizeof message, "You only own %ld %s.", game.you.shares[stock], symbol);
+            break;
+        case TRADE_GAME_OVER:
+            snprintf(message, sizeof message, "The game is over. Start a new one.");
             break;
         default:
             snprintf(message, sizeof message, "Invalid order.");
@@ -559,7 +575,7 @@ static void handle_client(int client) {
  * Starting the server
  * ==================================================================== */
 
-static int open_listening_socket(int port) {
+static int open_listening_socket(int port, int is_public) {
     int server = socket(AF_INET, SOCK_STREAM, 0);
     if (server < 0) {
         perror("socket");
@@ -574,7 +590,8 @@ static int open_listening_socket(int port) {
     memset(&address, 0, sizeof address);
     address.sin_family = AF_INET;
     address.sin_port = htons((unsigned short)port);
-    inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);   /* this computer only */
+    /* 127.0.0.1 = this computer only; 0.0.0.0 = every network (for a web host). */
+    inet_pton(AF_INET, is_public ? "0.0.0.0" : "127.0.0.1", &address.sin_addr);
 
     if (bind(server, (struct sockaddr *)&address, sizeof address) < 0) {
         perror("bind (is the port already in use?)");
@@ -591,15 +608,19 @@ static int open_listening_socket(int port) {
 
 int main(int argc, char **argv) {
     long port = DEFAULT_PORT;
-    if (argc > 1 && !parse_long_in_range(argv[1], 1024, 65535, &port)) {
+    const char *port_text = argc > 1 ? argv[1] : getenv("PORT");
+    if (port_text != NULL && !parse_long_in_range(port_text, 1024, 65535, &port)) {
         fprintf(stderr, "Port must be a number from 1024 to 65535.\n");
         return 1;
     }
 
+    const char *public_text = getenv("ARENA_PUBLIC");
+    int is_public = public_text != NULL && strcmp(public_text, "1") == 0;
+
     /* If the browser closes the connection early, don't let that kill the server. */
     signal(SIGPIPE, SIG_IGN);
 
-    int server = open_listening_socket((int)port);
+    int server = open_listening_socket((int)port, is_public);
     if (server < 0) {
         return 1;
     }
@@ -608,7 +629,11 @@ int main(int argc, char **argv) {
     board_count = scores_load(SCORES_FILE, board, MAX_SCORES);
 
     printf("Stock Trading Arena is running.\n");
-    printf("Open http://localhost:%ld in your browser. Press Ctrl+C to stop.\n", port);
+    if (is_public) {
+        printf("Public mode: listening on port %ld on all networks.\n", port);
+    } else {
+        printf("Open http://localhost:%ld in your browser. Press Ctrl+C to stop.\n", port);
+    }
     fflush(stdout);
 
     for (;;) {
@@ -619,6 +644,7 @@ int main(int argc, char **argv) {
 
         struct timeval timeout = { READ_TIMEOUT_SECS, 0 };
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
+        setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
 
         handle_client(client);
         close(client);
