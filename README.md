@@ -1,5 +1,7 @@
 # Stock Trading Arena
 
+**Report and slides:** see [docs/](docs/README.md) for the full project report, presentation slides and speaking script. Live website: https://trading-arena-pv5t.onrender.com/
+
 A CPE101 project in C. You trade five made-up stocks for 30 days against three computer traders, and the game shows how risky trading is without you losing real money.
 
 ## How the market works
