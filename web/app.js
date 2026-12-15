@@ -1,9 +1,12 @@
 /*
  * Trading Arena - browser side, built with Vue 3 (no build step).
  *
- * This file has NO game rules. Every action is sent to the C server
- * (src/server.c), which answers with the whole game state as JSON.
- * Vue then redraws whatever changed.
+ * This file has NO game rules. Every action goes to the C game (src/api.c),
+ * which answers with the whole game state as JSON. Vue then redraws whatever changed.
+ * The C game runs in one of two places:
+ *   - ./arena-server (src/server.c): actions are sent over HTTP
+ *   - this tab, on a static host such as Vercel: index.html loads arena.js, the same
+ *     C code compiled to WebAssembly by `make wasm` (see "Talking to the C game")
  *
  * How it fits together:
  *   - `store` holds the latest game state from C plus a few page settings.
@@ -114,19 +117,82 @@ const store = reactive({
   selected: 0,       /* which stock is selected (0-4) */
   busy: false,       /* true while waiting for the server */
   offline: false,    /* true when the server can't be reached */
+  inBrowser: typeof createArena === "function",   /* the C game runs in this tab (arena.js) */
   tradeMsg: null,    /* { ok, text } after a trade */
   recap: null,       /* what happened on the day you just finished */
   view: (() => { try { return sessionStorage.getItem("arena-view") === "game" ? "game" : "landing"; } catch (e) { return "landing"; } })(),
 });
 const setView = (v) => { store.view = v; try { if (v === "game") sessionStorage.setItem("arena-view", "game"); else sessionStorage.removeItem("arena-view"); } catch (e) { /* ignore */ } };
 
+/* ---------- Talking to the C game ----------
+ * With arena.js, each action calls the C function api_call() in this tab. The game
+ * and the all-time top 10 are kept in this browser's localStorage, so a reload
+ * carries on where you were: the game as bytes from api_snapshot(), and scores.txt
+ * as the text that scores.c wrote into Emscripten's in-memory file system.
+ */
+const SAVED_GAME = "arena-game";
+const SAVED_SCORES = "arena-scores";
+const SCORES_FILE = "scores.txt";   /* same name as scores.h */
+
+const toBase64 = (bytes) => {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+};
+const fromBase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+async function startBrowserGame() {
+  const arena = await createArena();
+  try {
+    const scores = localStorage.getItem(SAVED_SCORES);
+    if (scores) arena.FS.writeFile(SCORES_FILE, scores);
+  } catch (e) { /* storage blocked: start with an empty top 10 */ }
+  arena._api_start();
+  try {
+    const saved = localStorage.getItem(SAVED_GAME);
+    if (saved) {
+      const bytes = fromBase64(saved);
+      const at = arena._malloc(bytes.length);
+      arena.HEAPU8.set(bytes, at);
+      arena._api_restore(at, bytes.length);   /* ignored if it came from another version */
+      arena._free(at);
+    }
+  } catch (e) { /* damaged or blocked: keep the new game */ }
+  return arena;
+}
+
+function saveBrowserGame(arena) {
+  try {
+    const at = arena._api_snapshot();
+    localStorage.setItem(SAVED_GAME, toBase64(arena.HEAPU8.subarray(at, at + arena._api_snapshot_size())));
+    if (arena.FS.analyzePath(SCORES_FILE).exists) {
+      localStorage.setItem(SAVED_SCORES, arena.FS.readFile(SCORES_FILE, { encoding: "utf8" }));
+    }
+  } catch (e) { /* storage full or blocked: the game still works until the tab closes */ }
+}
+
+const browserGame = store.inBrowser ? startBrowserGame() : null;
+
+async function askBrowserGame(path, method) {
+  const arena = await browserGame;
+  const [route, query = ""] = path.split("?");
+  const json = arena.ccall("api_call", "string", ["string", "string", "string"], [method, route, query]);
+  if (!json) throw new Error("No answer from the C game");
+  if (method !== "GET") saveBrowserGame(arena);
+  return JSON.parse(json);
+}
+
+async function askServer(path, method) {
+  const response = await fetch(path, { method });
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  return response.json();
+}
+
 async function callServer(path, method = "POST") {
   if (store.busy) return null;
   store.busy = true;
   try {
-    const response = await fetch(path, { method });
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    const answer = await response.json();
+    const answer = store.inBrowser ? await askBrowserGame(path, method) : await askServer(path, method);
     store.offline = false;
     store.state = answer.state;
     return answer;
@@ -889,7 +955,7 @@ const App = component("app-tpl", {
     const initials = computed(() => (s.value ? s.value.you.name : "You").trim().split(/\s+/)
       .map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "YO");
     const greeting = computed(() => {
-      if (!s.value) return "Connecting to the C server...";
+      if (!s.value) return store.inBrowser ? "Starting the C game..." : "Connecting to the C server...";
       const name = s.value.you.name;
       if (s.value.gameOver) return "Game over, " + name + ". Open the results to see how you did.";
       if (s.value.day === 0) return "Welcome, " + name + ". You have " + money(s.value.startCash) + " and " + s.value.numDays + " days. Pick a stock to begin.";

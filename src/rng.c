@@ -31,3 +31,7 @@ int rng_range(int lo, int hi) {
     unsigned long how_many_values = (unsigned long)(hi - lo + 1);
     return lo + (int)(rng_next() % how_many_values);
 }
+
+unsigned long rng_state(void) {
+    return state;
+}

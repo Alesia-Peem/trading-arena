@@ -1,6 +1,6 @@
 # Stock Trading Arena
 
-**Report and slides:** see [docs/](docs/README.md) for the full project report, presentation slides and speaking script. Live website: https://trading-arena-pv5t.onrender.com/
+**Report and slides:** see [docs/](docs/README.md) for the full project report, presentation slides and speaking script. Live website: https://trading-arena-zeta.vercel.app/
 
 A CPE101 project in C. You trade five made-up stocks for 30 days against three computer traders, and the game shows how risky trading is without you losing real money.
 
@@ -39,15 +39,25 @@ make            # build the terminal game
 make test       # run the unit tests
 ```
 
-There is also a browser version, built from the same C game code. It needs macOS or Linux. The page uses Vue 3 (`web/vue.global.prod.js`, saved in the repo), so it works offline and needs no build step:
+There is also a browser version, built from the same C game code. The page uses Vue 3 (`web/vue.global.prod.js`, saved in the repo), so it works offline and needs no build step. It can talk to the game in two ways:
 
 ```bash
-make web        # build and start the server, then open http://localhost:8080
+make web        # the C web server (macOS or Linux), then open http://localhost:8080
+make wasm       # compile the game to WebAssembly: writes web/arena.js (needs Emscripten)
 ```
+
+When `web/arena.js` is there and the page is served by any static file server, the C game runs inside the browser tab instead of on a server. `./arena-server` does not serve `arena.js`, so there the page uses the server's API.
 
 ## Putting it online
 
-The `Dockerfile` runs the web server on a host that supports Docker. It sets `ARENA_PUBLIC=1`; without that variable the server only accepts connections from your own computer.
+**Vercel (the live website).** Vercel serves static files only, so it can't run `arena-server`. Instead it serves `web/`, and the page runs the C game compiled to WebAssembly (`web/arena.js`). Each visitor gets their own game. Their game and all-time top 10 are kept in their own browser (`localStorage`), so a reload carries on where they left off. `vercel.json` sets this up. After changing anything in `src/`, run `make wasm` again before deploying:
+
+```bash
+make wasm
+npx vercel deploy --prod
+```
+
+**A Docker host.** The `Dockerfile` runs the web server on a host that supports Docker. It sets `ARENA_PUBLIC=1`; without that variable the server only accepts connections from your own computer.
 
 This is a class demo, not a multi-user site: **every visitor shares one game**, and names saved to the top 10 are visible to everyone. On hosts with temporary disks, `scores.txt` is lost when the server restarts.
 
@@ -65,8 +75,9 @@ Each module is a `.h` file (what it offers) plus a `.c` file (how it works).
 | `display` | Money formatting, tables, charts, the leaderboard, the end-of-game lesson |
 | `input` | Safe keyboard input: numbers and names |
 | `scores` | The all-time top 10, read from and written to `scores.txt` |
+| `api` | The one game and the top 10 as JSON, for the web page |
 | `main.c` | The terminal game |
-| `server.c` + `web/` | The browser version |
+| `server.c` + `web/` | The browser version: `server.c` answers HTTP with `api.c`, or `web/arena.js` runs `api.c` in the browser |
 
 ## The leaderboard file
 
