@@ -1,0 +1,4 @@
+# Vercel only needs the finished page: web/ (with arena.js from `make wasm`).
+/*
+!/web
+!/vercel.json

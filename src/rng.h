@@ -17,4 +17,8 @@ unsigned long rng_next(void);
 /* Random whole number from lo to hi (both included). Returns lo if lo > hi. */
 int rng_range(int lo, int hi);
 
+/* Where the sequence is now. rng_seed(rng_state()) carries on from the same spot,
+   which lets the browser build save a game and continue it later. */
+unsigned long rng_state(void);
+
 #endif

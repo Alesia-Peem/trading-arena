@@ -7,3 +7,4 @@ arena-server
 tests/build/
 scores.txt
 tests/tmp_scores.txt
+.vercel
